@@ -31,6 +31,7 @@ Tier-2 adapters (everything below Braiins in the table) were built from publishe
 - **Problem alerts**: offline, hashrate drop, fallback pool, no shares, pool rejects, overheating and firmware fault flags, each with a plain-English explanation. Pool switches and restarts are recognised and don't raise false alarms.
 - **Block alerts**: "Block Found #height" and "Block Confirmed #height" (confirmed on the coin's own blockchain) with payout address, worker, the winning share's difficulty and the network difficulty. Works for BTC, BCH, BSV, eCash, DigiByte (SHA-256), Fractal, CheetahCoin and more; HeliosPool's block feed is used when you mine there.
 - **Node monitoring** (v1.17, off by default): Bitcoin Core / Knots (sync, height, peers, mempool, disk; alerts when it is down or falling behind), other coins' nodes with the same RPC, LND / Core Lightning (sync, channels), Fulcrum / Electrs (tip vs. your node), and the host's CPU, temperature, memory and disk. Credentials never leave the Miner Hearth computer.
+- **Mining on each node** (v1.18): a node's card shows the ckpool that uses it, found automatically (Docker, read-only, or the usual ckpool folders): connected workers, total hashrate, shares, best share, round progress and blocks found. Or set the pool's log folder on the node.
 - **Block odds and profit**: chance of a block per day / month / year for each coin, power cost, expected earnings, break-even electricity rate, time-of-use schedules.
 - **Saved pools**: keep the pools you use and pick them when switching a machine's pool, with the machine's name filled in as the worker.
 - **Full event log**: a redacted, append-only log of everything that happened, exportable as one zip that is safe to share for troubleshooting.
@@ -39,8 +40,8 @@ Tier-2 adapters (everything below Braiins in the table) were built from publishe
 
 ## Quick start (Windows)
 
-1. Download **MinerHearth-Setup-v1.17.0.exe** (or the portable zip) from [Releases](https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard/releases/latest).
-2. Run it. Windows SmartScreen may say "Windows protected your PC" because the program isn't code-signed: click **More info → Run anyway**. No administrator rights are needed; it installs for your Windows account only, in `%LOCALAPPDATA%\Programs\Miner Hearth`.
+1. Download **MinerHearth-v1.18.0-portable.zip** from [Releases](https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard/releases/latest).
+2. Unzip it (right-click → **Extract All…**) to a folder of your own, e.g. `Documents\Miner Hearth`, and run `MinerHearth.exe`. Windows SmartScreen may say "Windows protected your PC" because the program isn't code-signed: click **More info → Run anyway**. No administrator rights are needed. To upgrade, copy the new files over the old folder; `userdata\` is kept.
 3. In the dashboard, click **Scan LAN** (or **Add machine**) to find your miners.
 4. Autotune, webhooks, node monitoring and every feature that changes a miner start **off**: turn on what you want in **Settings**.
 
@@ -53,7 +54,7 @@ A headless web edition serves the same dashboard to any browser:
 ```bash
 python3 miner_dashboard.py --headless --host 0.0.0.0 --port 8080       # Python 3.10+, no packages needed
 docker run -d --name miner-hearth --network host -v "$PWD/data:/data" \
-  -e MINER_HEARTH_TRUSTED_NETWORKS=192.168.1.10/32 ghcr.io/miner-hearth/miner-hearth:1.17.1
+  -e MINER_HEARTH_TRUSTED_NETWORKS=192.168.1.10/32 ghcr.io/miner-hearth/miner-hearth:1.18.0
 ```
 
 - [deploy/README-LINUX.md](deploy/README-LINUX.md): options, trusted networks, Docker Compose, systemd.
@@ -87,7 +88,7 @@ python -m unittest test_autotune test_v113 test_v114 test_v1154 test_v1155 test_
 **Build the installer**: install [NSIS 3](https://nsis.sourceforge.io/), put `MinerHearth.exe`, `VERSION`, `README.md`, `INSTALL.txt`, `enable-autostart.bat`, `disable-autostart.bat`, `config.json` and `packaging/miner_dashboard.ico` in one folder, then:
 
 ```bat
-makensis -DVERSION=1.17.1 -DSTAGE=<that folder> -DOUTFILE=MinerHearth-Setup-v1.17.1.exe packaging\installer.nsi
+makensis -DVERSION=1.18.0 -DSTAGE=<that folder> -DOUTFILE=MinerHearth-Setup-v1.18.0.exe packaging\installer.nsi
 ```
 
 **Live-update packages**: see `tools/make_update.py` (`genkey`, `build`).

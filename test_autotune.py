@@ -259,8 +259,8 @@ class ConfigTests(unittest.TestCase):
         raw = autotune.load_raw_config(ROOT / "config.json")
         cfg = autotune.parse_config(raw, ROOT, config_path=ROOT / "config.json", use_userdata=False)
         self.assertEqual(cfg.devices, [])
-        self.assertEqual(autotune.APP_VERSION, "1.17.1")
-        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.17.1")
+        self.assertEqual(autotune.APP_VERSION, "1.18.0")
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.18.0")
         self.assertEqual(cfg.userdata_file, ROOT / "userdata" / "devices.json")
         self.assertEqual(cfg.defaults["max_freq"], 850)
         self.assertEqual(cfg.defaults["max_voltage_mv"], 1250)
@@ -931,12 +931,12 @@ class V13FeaturesTests(unittest.TestCase):
         st_html, html_bytes, _ = handle_dashboard_request("GET", "/", b"", shared)
         self.assertEqual(st_html, 200)
         html = html_bytes.decode("utf-8")
-        self.assertIn("v1.17.1", html)
+        self.assertIn("v1.18.0", html)
 
         st_api, api_bytes, _ = handle_dashboard_request("GET", "/api/status", b"", shared)
         self.assertEqual(st_api, 200)
         data = json.loads(api_bytes.decode("utf-8"))
-        self.assertEqual(data["version"], "1.17.1")
+        self.assertEqual(data["version"], "1.18.0")
 
     def test_migration_from_v12_and_preservation_across_simulated_update(self):
         cfg_path = self.dir / "config.json"
@@ -1739,7 +1739,7 @@ class V15FeaturesTests(unittest.TestCase):
         st, body, _ = handle_dashboard_request("GET", "/api/status", b"", shared)
         self.assertEqual(st, 200)
         payload = json.loads(body.decode("utf-8"))
-        self.assertEqual(payload["version"], "1.17.1")
+        self.assertEqual(payload["version"], "1.18.0")
         dev = payload["devices"][0]
         self.assertTrue(dev["last_share_waiting"])
         self.assertAlmostEqual(dev["ping_rtt_ms"], 39.71428571)
@@ -1766,7 +1766,7 @@ class V15FeaturesTests(unittest.TestCase):
         st_html, html_bytes, _ = handle_dashboard_request("GET", "/", b"", shared)
         self.assertEqual(st_html, 200)
         html = html_bytes.decode("utf-8")
-        self.assertIn("v1.17.1", html)
+        self.assertIn("v1.18.0", html)
         self.assertIn("waiting for share…", html)
         self.assertIn("≥ ", html)
         self.assertIn("ping ", html)
@@ -1957,7 +1957,7 @@ class V16DesktopAppTests(unittest.TestCase):
                     dev = data["devices"][0]
                     break
                 time.sleep(0.2)
-            self.assertEqual(data["version"], "1.17.1")
+            self.assertEqual(data["version"], "1.18.0")
             self.assertIsNotNone(dev)
             self.assertEqual(dev["name"], "Desk Gamma")
             self.assertTrue(data["dry_run"])
@@ -1985,7 +1985,7 @@ class V16DesktopAppTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         log = (home / "logs" / "autotune.log").read_text(encoding="utf-8")
-        self.assertIn("desktop app v1.17.1", log)
+        self.assertIn("desktop app v1.18.0", log)
         self.assertIn("Dashboard listening", log)
         self.assertIn("Shutting down", log)
         self.assertFalse((home / "logs" / "instance.json").exists())
@@ -2927,7 +2927,7 @@ class V18MinerHearthTests(unittest.TestCase):
         hub.update_settings({"lan": {"enabled": True, "port": free}})
         self.assertIsNotNone(hub.lan_server)
         with _u.urlopen(f"http://127.0.0.1:{free}/api/status", timeout=5) as resp:
-            self.assertEqual(json.loads(resp.read())["version"], "1.17.1")
+            self.assertEqual(json.loads(resp.read())["version"], "1.18.0")
         self.assertTrue(hub.lan_info()["running"])
         hub.update_settings({"lan": {"enabled": False}})
         self.assertIsNone(hub.lan_server)
@@ -3184,7 +3184,7 @@ class V18MinerHearthTests(unittest.TestCase):
         self.assertIn("<title>Miner Hearth</title>", html)
         addr = "bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf"
         h1 = html.split("<h1>")[1].split("</h1>")[0]
-        self.assertTrue(h1.startswith("Miner Hearth <span class=\"ver-pill\" id=\"appVersion\">v1.17.1</span> <span class=\"nk-donate\""))
+        self.assertTrue(h1.startswith("Miner Hearth <span class=\"ver-pill\" id=\"appVersion\">v1.18.0</span> <span class=\"nk-donate\""))
         self.assertIn(f"Donate BTC: <code id=\"nkDonateAddr\">{addr}</code>", h1)
         self.assertIn("nkCopyDonate()", h1)
         self.assertIn(">Copied<", h1)
@@ -4215,7 +4215,7 @@ class V110FaultTests(V18MinerHearthTests):
             self.assertNotIn(secret, txt, secret)
         self.assertIn("192.168.1.x", txt)
         self.assertEqual(body["devices"][0]["faults"][0]["key"], "axeos:overheat_mode")
-        self.assertEqual(body["app_version"], "1.17.1")
+        self.assertEqual(body["app_version"], "1.18.0")
         self.assertEqual(nk_faults.redact({"user": "a", "list": [{"password": "p"}], "bestSessionDiff": 5}),
                          {"user": "[redacted]", "list": [{"password": "[redacted]"}], "bestSessionDiff": 5})
 

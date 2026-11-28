@@ -41,6 +41,7 @@ import nk_ui116
 import nk_ui1162
 import nk_ui117
 import nk_ui1171
+import nk_ui118
 from miner_hearth import is_loopback
 
 LOG = logging.getLogger("autotune.dashboard")
@@ -1610,7 +1611,7 @@ setInterval(refresh, 3000);
 </body>
 </html>
 """
-DASHBOARD_HTML = nk_ui1171.inject1171(nk_ui117.inject117(nk_ui1162.inject1162(nk_ui116.inject116(nk_ui1155.inject1155(nk_ui115.inject115(nk_ui114.inject114(nk_ui113.inject113(nk_ui110.inject110(nk_ui19.inject19(nk_ui.inject(DASHBOARD_HTML))))))))))).replace("__APP_VERSION__", APP_VERSION)
+DASHBOARD_HTML = nk_ui118.inject118(nk_ui1171.inject1171(nk_ui117.inject117(nk_ui1162.inject1162(nk_ui116.inject116(nk_ui1155.inject1155(nk_ui115.inject115(nk_ui114.inject114(nk_ui113.inject113(nk_ui110.inject110(nk_ui19.inject19(nk_ui.inject(DASHBOARD_HTML)))))))))))).replace("__APP_VERSION__", APP_VERSION)
 
 
 class MemoryLogHandler(logging.Handler):

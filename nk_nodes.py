@@ -1,4 +1,4 @@
-"""Miner Hearth v1.17.0: node monitoring (opt-in, stdlib only).
+"""Miner Hearth v1.17.0 (pool statistics: v1.18.0): node monitoring (opt-in, stdlib only).
 
 Watches the nodes behind your mining: Bitcoin Core / Knots (and other coins' nodes that speak the same JSON-RPC,
 such as eCash / Bitcoin ABC or CheetahCoin), LND and Core Lightning (REST), Electrum servers (Fulcrum / Electrs,
@@ -28,6 +28,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+import nk_poolstats
 from typing import Any, Callable, Optional
 
 LOG = logging.getLogger("autotune.minerhearth.nodes")
@@ -54,7 +56,8 @@ class NodeError(Exception):
 
 def default_settings() -> dict[str, Any]:
     return {"enabled": False, "poll_sec": 60, "alerts": True, "behind_blocks": 3, "behind_min": 20,
-            "host_stats": False, "disk_path": "", "low_disk_pct": 10, "temp_max_c": 80, "use_umbrel": True}
+            "host_stats": False, "disk_path": "", "low_disk_pct": 10, "temp_max_c": 80, "use_umbrel": True,
+            "pool_stats": True}
 
 
 def normalize_settings(raw: Any) -> dict[str, Any]:
@@ -68,7 +71,7 @@ def normalize_settings(raw: Any) -> dict[str, Any]:
             return
         d[k] = max(lo, min(hi, v))
 
-    for k in ("enabled", "alerts", "host_stats", "use_umbrel"):
+    for k in ("enabled", "alerts", "host_stats", "use_umbrel", "pool_stats"):
         if k in r:
             d[k] = bool(r[k]) if not isinstance(r[k], str) else r[k].strip().lower() in {"1", "true", "yes", "on"}
     num("poll_sec", 15, 3600)
@@ -114,6 +117,12 @@ def validate_node(raw: Any, existing: Optional[dict[str, Any]] = None) -> dict[s
     out["user"] = str(raw.get("user") or "").strip()[:120] if kind == "bitcoind" else ""
     out["compare_to"] = str(raw.get("compare_to") or "").strip()[:40] if kind == "electrum" else ""
     out["enabled"] = bool(raw.get("enabled", True))
+    # v1.18.0: the mining pool on this node (ckpool): found automatically, or a log folder set by hand
+    out["pool_auto"] = bool(raw.get("pool_auto", (existing or {}).get("pool_auto", True))) if kind == "bitcoind" else False
+    pd = raw.get("pool_dir", (existing or {}).get("pool_dir", "")) if kind == "bitcoind" else ""
+    out["pool_dir"] = str(pd or "").strip().strip('"')[:400]
+    if out["pool_dir"] and ("\n" in out["pool_dir"] or "\x00" in out["pool_dir"]):
+        raise NodeError("The pool log folder must be a folder path")
     prev = existing or {}
     for f in SECRET_FIELDS:
         v = raw.get(f)
@@ -353,6 +362,14 @@ def poll_bitcoind(node: dict[str, Any], http: HttpFn = default_http) -> dict[str
         m["version"] = str(ni.get("subversion") or ni.get("version") or "").strip("/")[:60]
     except NodeError:
         m["peers"] = None
+    if node.get("host", "").lower() in {"127.0.0.1", "localhost", "::1"} or node.get("source") == "local":
+        try:  # v1.18.0: the node's debug.log, when the node runs on this computer
+            lp = (rpc.call("getrpcinfo") or {}).get("logpath")
+            d = nk_poolstats.read_debug_log(str(lp)) if lp else None
+            if d:
+                m["debug_log"] = d
+        except NodeError:
+            pass
     try:
         mp = rpc.call("getmempoolinfo") or {}
         m["mempool_tx"] = mp.get("size")
@@ -573,7 +590,7 @@ class NodeMonitor:
     def __init__(self, userdata_dir: Optional[Path], settings: Callable[[], dict[str, Any]], emit: Callable[[str, str, str, bool], Any],
                  clock: Callable[[], float] = time.time, http: HttpFn = default_http, sock: SockFn = default_sock,
                  env: Optional[dict[str, str]] = None, network_height: Optional[Callable[[str], Optional[int]]] = None,
-                 host: Optional[HostStats] = None, default_disk: str = ""):
+                 host: Optional[HostStats] = None, default_disk: str = "", pools: Optional[Any] = None):
         self.store = NodeStore(userdata_dir)
         self.settings, self.emit, self.clock = settings, emit, clock
         self.http, self.sock = http, sock
@@ -588,6 +605,7 @@ class NodeMonitor:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._wake = threading.Event()
+        self.pools = pools or nk_poolstats.PoolFinder(clock=clock)
 
     # --- config ---
     def nodes(self) -> list[dict[str, Any]]:
@@ -620,11 +638,24 @@ class NodeMonitor:
         """Try a node from the Settings form (unsaved values; a blank secret uses the saved one)."""
         prev = self.find(str(raw.get("id") or "")) if raw.get("id") else None
         n = validate_node(raw, prev)
+        pool = self.pool_stats(n, force=True)
         try:
             m = self.poll_node(n)
-            return {"ok": True, "metrics": m, "summary": summarize(n, m)}
+            return {"ok": True, "metrics": m, "summary": summarize(n, m) + pool_summary(pool), "pool": pool}
         except NodeError as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": str(exc) + pool_summary(pool), "pool": pool}
+
+    def pool_stats(self, n: dict[str, Any], force: bool = False) -> Optional[dict[str, Any]]:
+        """v1.18.0: the ckpool using this node (connected workers, hashrate, ...), or why none was found."""
+        if n.get("kind") != "bitcoind" or not self.settings().get("pool_stats", True):
+            return None
+        try:
+            if force:
+                self.pools.scan(force=True)
+            return self.pools.stats(n)
+        except Exception as exc:  # never let pool detection break node monitoring
+            LOG.debug("pool stats failed", exc_info=True)
+            return {"found": False, "message": f"pool check failed ({exc.__class__.__name__})"}
 
     def tick(self, now: Optional[float] = None, force: bool = False) -> None:
         now = self.clock() if now is None else now
@@ -649,6 +680,9 @@ class NodeMonitor:
             except Exception as exc:  # never let one node stop the others
                 LOG.debug("node poll failed", exc_info=True)
                 st = dict(st, ok=False, error=f"{exc.__class__.__name__}", checked_ts=now, fails=int(st.get("fails") or 0) + 1)
+            pool = self.pool_stats(n, force=force)
+            if pool is not None:
+                st["pool"] = pool
             with self._lock:
                 self.status[n["id"]] = st
         if s.get("host_stats"):
@@ -737,7 +771,7 @@ class NodeMonitor:
                 pub.pop("user", None)
                 pub["source"] = n.get("source", "user")
                 pub.update({"ok": st.get("ok"), "error": st.get("error", ""), "checked_ts": st.get("checked_ts"),
-                            "metrics": st.get("metrics") or {}, "summary": st.get("summary", ""),
+                            "metrics": st.get("metrics") or {}, "summary": st.get("summary", ""), "pool": st.get("pool"),
                             "alerts": [a.get("title") for k, a in self._alerts.items() if k.startswith(n["id"] + ":") and a.get("sent")]})
                 out.append(pub)
             host = dict(self.host_status)
@@ -768,6 +802,15 @@ class NodeMonitor:
                 LOG.exception("Node monitoring round failed")
             self._wake.wait(5.0)
             self._wake.clear()
+
+
+def pool_summary(p: Optional[dict[str, Any]]) -> str:
+    if not p:
+        return ""
+    if not p.get("found"):
+        return f". Pool: {p.get('message') or 'not found'}"
+    w = p.get("workers")
+    return f". Pool: {p.get('detected')}: {w if w is not None else '?'} worker(s), {p.get('hashrate_text') or '0 H/s'}"
 
 
 def summarize(n: dict[str, Any], m: dict[str, Any]) -> str:

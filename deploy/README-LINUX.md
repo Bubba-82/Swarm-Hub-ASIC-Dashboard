@@ -1,4 +1,4 @@
-# Miner Hearth on Linux: headless web edition (v1.17.1)
+# Miner Hearth on Linux: headless web edition (v1.18.0)
 
 The Windows app is a window around a small web server. On Linux (a server, a Raspberry Pi, a NAS, a
 5tratumOS or Umbrel box) Miner Hearth runs **headless**: only the web dashboard, opened from any browser.

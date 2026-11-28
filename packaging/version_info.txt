@@ -14,11 +14,11 @@ VSVersionInfo(
       StringTable('040904B0', [
         StringStruct('CompanyName', 'Miner Hearth'),
         StringStruct('FileDescription', 'Miner Hearth miner dashboard and autotuner'),
-        StringStruct('FileVersion', '1.17.1.0'),
+        StringStruct('FileVersion', '1.18.0.0'),
         StringStruct('InternalName', 'MinerHearth'),
         StringStruct('OriginalFilename', 'MinerHearth.exe'),
         StringStruct('ProductName', 'Miner Hearth'),
-        StringStruct('ProductVersion', '1.17.1')
+        StringStruct('ProductVersion', '1.18.0')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])

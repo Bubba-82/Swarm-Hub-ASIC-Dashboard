@@ -94,7 +94,7 @@ class SettingTests(unittest.TestCase):
 class VersionTests(unittest.TestCase):
     def test_program_version_matches_version_file(self):
         self.assertEqual(autotune.PROGRAM_VERSION, (ROOT / "VERSION").read_text(encoding="utf-8").strip())
-        self.assertEqual(autotune.APP_VERSION, "1.17.1")
+        self.assertEqual(autotune.APP_VERSION, autotune.PROGRAM_VERSION)
 
     def test_running_version_is_newer_of_code_and_install(self):
         vt = autotune._version_tuple

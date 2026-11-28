@@ -1,4 +1,4 @@
-Miner Hearth v1.17.1 - Quick start
+Miner Hearth v1.18.0 - Quick start
 ==================================
 
 Miner Hearth tunes and watches home miners (Bitaxe / NerdQAxe / NerdOCTAxe on AxeOS,

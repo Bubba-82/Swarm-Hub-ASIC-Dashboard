@@ -161,7 +161,7 @@ class TailscaleFallbackTest(unittest.TestCase):
 
 class VersionTest(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.17.1")
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.18.0")
         self.assertIn('"nk_proc"', (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8"))
 
 

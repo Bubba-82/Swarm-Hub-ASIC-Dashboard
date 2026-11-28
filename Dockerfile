@@ -5,7 +5,7 @@
 # Multi-arch (amd64 + arm64): .github/workflows/docker.yml builds and pushes ghcr.io/<owner>/miner-hearth.
 FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 
-ARG VERSION=1.17.1
+ARG VERSION=1.18.0
 LABEL org.opencontainers.image.title="Miner Hearth" \
       org.opencontainers.image.source="https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard" \
       org.opencontainers.image.description="Dashboard, monitor and autotuner for home ASIC miners (headless web edition)" \

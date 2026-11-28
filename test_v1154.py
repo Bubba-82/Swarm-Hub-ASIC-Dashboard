@@ -462,7 +462,7 @@ class HubIntegrationTests(unittest.TestCase):
 class ShippedFilesTests(unittest.TestCase):
     def test_version_and_ui(self):
         root = Path(__file__).resolve().parent
-        self.assertEqual((root / "VERSION").read_text().strip(), "1.17.1")
+        self.assertEqual((root / "VERSION").read_text().strip(), "1.18.0")
         import dashboard
         self.assertIn('id="nkSetEventLog"', dashboard.DASHBOARD_HTML)
         self.assertIn("nk115Export", dashboard.DASHBOARD_HTML)
