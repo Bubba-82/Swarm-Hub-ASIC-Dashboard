@@ -18,5 +18,5 @@ d.polygon([(278, 160), (196, 272), (250, 272), (226, 352), (316, 232), (262, 232
 out = Path(__file__).resolve().parent / "miner_dashboard.ico"
 img.save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 img.resize((256, 256), Image.LANCZOS).save(out.with_suffix(".png"))
-img.save(out.with_name("miner_hearth_512.png"))  # v1.17.0: Umbrel / 5tratumOS app icon (512x512)
+img.save(out.with_name("swarm_hub_512.png"))  # v1.17.0: Umbrel / 5tratumOS app icon (512x512)
 print("wrote", out)

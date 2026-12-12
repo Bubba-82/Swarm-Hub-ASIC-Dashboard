@@ -671,12 +671,14 @@ class ReleaseTests(unittest.TestCase):
         for mod in ("nk_uimap", "nk_uimap_gen", "nk_aiextra", "nk_ui11816"):
             self.assertIn(f'"{mod}"', spec)
         self.assertIn('"test_v11816"', spec)
-        upd = (ROOT / "tools" / "build_v11816_update.py").read_text(encoding="utf-8")
-        self.assertIn('MIN_APP = "1.18.0"', upd)
-        for f in ("nk_uimap.py", "nk_uimap_gen.py", "nk_aiextra.py", "nk_ui11816.py", "nk_ai.py", "nk_verdicts.py", "nk_ui.py",
-                  "miner_hearth.py", "dashboard.py", "autotune.py"):
-            self.assertIn(f'"{f}"', upd)
-
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        for f in ("nk_uimap.py", "nk_uimap_gen.py", "nk_aiextra.py", "nk_ui11816.py", "nk_ai.py", "nk_verdicts.py", "nk_ui.py", "miner_hearth.py", "dashboard.py", "autotune.py"):
+            self.assertIn(f, b.APP_FILES)
+        for f in ("nk_update.py", "miner_dashboard.py"):
+            self.assertNotIn(f, b.APP_FILES)
 
 class ScrubTests11816(unittest.TestCase):
     def test_bare_api_keys_are_scrubbed(self):

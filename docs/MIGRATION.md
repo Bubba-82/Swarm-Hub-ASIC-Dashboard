@@ -1,3 +1,20 @@
+# Moving to Swarm Hub (v1.19.0)
+
+Swarm Hub v1.19.0 is the program that was called **Miner Hearth** (v1.17.0 to v1.18.1.9). Everything carries over:
+
+| | Miner Hearth (v1.17.0 to v1.18.1.9) | Swarm Hub (v1.19.0+) |
+| --- | --- | --- |
+| Program | `MinerHearth.exe` | `SwarmHub.exe` (a live update from 1.18.x keeps the old file name) |
+| Installer | `MinerHearth-Setup-vX.exe` | `SwarmHub-Setup-vX.exe` (upgrades a Miner Hearth install in place) |
+| Settings file | `userdata/miner_hearth.json` | `userdata/swarm_hub.json` (copied from the old file on the first start; the old file is kept) |
+| Backups | `miner-hearth-backup-*.zip` | `swarm-hub-backup-*.zip` (old backups still restore) |
+
+Some internal names stay on purpose so existing installs, live updates and home-server apps keep working: the
+`miner_hearth.py` module, the update package format id `miner-hearth-update`, the Docker image path, the Umbrel app id
+`minerhearth-miner-hearth`, the systemd unit `miner-hearth.service` and the `MINER_HEARTH_*` environment variables.
+
+---
+
 # Moving from Nonce Keeper to Miner Hearth (v1.17.0)
 
 Miner Hearth v1.17.0 is the program that was called **Nonce Keeper** up to v1.16.3 (and Miner Autotune

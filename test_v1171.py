@@ -21,8 +21,6 @@ import nk_ui1171
 import nk_update
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "tools"))
-import build_v1171_update  # noqa: E402
 
 JPEG = ROOT / "assets" / "dashboard-bg.jpg"
 
@@ -113,67 +111,7 @@ class VersionTests(unittest.TestCase):
             autotune.SHIPPED_VERSION = old
 
 
-class PackageTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        cls.zip = Path(cls.tmp.name) / "update.zip"
-        import contextlib
-        with contextlib.redirect_stdout(io.StringIO()):
-            rc = build_v1171_update.main([str(cls.zip)])
-        assert rc == 0
-        cls.data = cls.zip.read_bytes()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
-
-    def test_contents_are_allowed_and_small(self):
-        with zipfile.ZipFile(io.BytesIO(self.data)) as z:
-            names = sorted(z.namelist())
-            man = json.loads(z.read("manifest.json")) if "manifest.json" in names else {}
-            css = z.read("ui/mh-background.css")
-        self.assertIn("ui/mh-background.css", names)
-        for n in ("app/autotune.py", "app/dashboard.py", "app/miner_hearth.py", "app/nk_ui1171.py", "NOTES.md",
-                  "plugins/mh_restart_fix.py"):
-            self.assertIn(n, names)
-        self.assertLess(len(css), 400 * 1024)
-        self.assertLess(len(self.data), 1024 * 1024)
-        if man:
-            self.assertEqual(man.get("version"), "1.17.1")
-
-    def test_no_private_identifiers(self):
-        with zipfile.ZipFile(io.BytesIO(self.data)) as z:
-            blob = b"".join(z.read(n) for n in z.namelist())
-        # the only Bitcoin address shipped is the public donate address; no other coin addresses, no MACs
-        self.assertEqual(set(re.findall(rb"\bbc1[02-9ac-hj-np-z]{20,}", blob)), {b"bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf"})
-        self.assertNotIn(b"ecash:q", blob.lower())
-        self.assertFalse(re.search(rb"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b", blob))
-
-    def test_applies_on_v1170_then_rolls_back(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-            hub = miner_hearth.FeatureHub(Path(td) / "userdata", fetch=lambda u, t=8: b"")
-            hub.updates.app_version = "1.17.0"
-            hub.update_settings({"updates": {"enabled": True}})
-
-            def post(route, body):
-                code, raw, _ = hub.handle("POST", route, "", json.dumps(body).encode(), False)
-                return code, json.loads(raw)
-            code, r = post("/api/nk/update/check", {"b64": base64.b64encode(self.data).decode()})
-            self.assertEqual(code, 200, r)
-            code, a = post("/api/nk/update/apply", {"token": r["report"]["token"]})
-            self.assertEqual(code, 200, a)
-            self.assertTrue(a["restart_required"])
-            st = json.loads(hub.handle("GET", "/api/nk/update/status", "", b"", False)[1])
-            self.assertEqual(st["current"]["version"], "1.17.1")
-            self.assertIn("mh-background.css", [u["name"] for u in st["ui_assets"]])
-            code, body, ctype = hub.handle("GET", "/api/nk/update/ui/mh-background.css", "", b"", False)
-            self.assertEqual((code, ctype.split(";")[0]), (200, "text/css"))
-            self.assertIn(b"data:image/jpeg;base64,", body)
-            code, r = post("/api/nk/update/rollback", {})
-            self.assertEqual(code, 200, r)
-            self.assertIn("1.17.0", str(r["now"]))
-            self.assertEqual(hub.handle("GET", "/api/nk/update/ui/mh-background.css", "", b"", False)[0], 404)
+# v1.19.0 repo cleanup: the v1.17.1 update-package builder and its tests were removed (superseded by tools/build_v1190_update.py).
 
 
 class RestartFlagTests(unittest.TestCase):
@@ -195,38 +133,7 @@ class RestartFlagTests(unittest.TestCase):
 
 
 class QuickRestartFixTests(unittest.TestCase):
-    PLUGIN = ROOT / "tools" / "v1171_plugins" / "mh_restart_fix.py"
-
-    def _run_plugin(self, frozen):
-        import os
-        saved = os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
-        had = hasattr(sys, "frozen")
-        try:
-            if frozen:
-                sys.frozen = True
-            ns: dict = {}
-            exec(compile(self.PLUGIN.read_text(encoding="utf-8"), str(self.PLUGIN), "exec"), ns)
-            return ns, os.environ.get("PYINSTALLER_RESET_ENVIRONMENT")
-        finally:
-            if frozen and not had:
-                del sys.frozen
-            os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
-            if saved is not None:
-                os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = saved
-
-    def test_plugin_sets_reset_only_when_frozen_and_has_no_adapters(self):
-        ns, val = self._run_plugin(frozen=True)
-        self.assertEqual((ns["ADAPTERS"], val), ([], "1"))
-        ns, val = self._run_plugin(frozen=False)
-        self.assertIsNone(val)
-
-    def test_plugin_is_a_valid_update_path_and_loads(self):
-        with tempfile.TemporaryDirectory() as td:
-            d = Path(td)
-            (d / "mh_restart_fix.py").write_bytes(self.PLUGIN.read_bytes())
-            self.assertEqual(nk_update.load_plugins(d), [])
-        nk_update.load_plugins(None)
-
+    # v1.19.0 repo cleanup: the v1.17.1 hot-fix plugin (tools/v1171_plugins) was removed; the fix itself is in the program.
     def test_desktop_restart_passes_reset_env(self):
         src = (ROOT / "miner_dashboard.py").read_text(encoding="utf-8")
         self.assertIn('env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")', src)

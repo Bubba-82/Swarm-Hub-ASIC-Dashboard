@@ -3,7 +3,7 @@
 Nothing here has been pushed. Run these yourself when you're ready.
 
 ## 1. Rename the repository (keeps stars, issues and redirects)
-1. GitHub → your repo → **Settings** → **General** → *Repository name*: type `swarm-hub` → **Rename**.
+1. GitHub → your repo → **Settings** → **General** → *Repository name*: type `Swarm-Hub-ASIC-Dashboard` → **Rename** (already done).
 2. Same page: edit the **Description** to "Swarm Hub: home miner dashboard and autotuner (formerly Miner Hearth)".
 3. Repo main page → gear icon next to *About*: set the description, website and topics (bitaxe, antminer, mining-dashboard).
 4. Optional: if the repo is under an organisation named after the old app, Organisation → **Settings** → *Display name* = Swarm Hub (the org URL can be renamed there too).
@@ -21,7 +21,7 @@ git push origin main
 git tag v1.19.0
 git push origin v1.19.0
 ```
-(Replace `YOUR-NAME` and the folder path with yours. If your branch is called `master`, use `git push origin master`.)
+(Replace the folder path with yours. If your branch is called `master`, use `git push origin master`.)
 
 Pushing the tag starts `.github/workflows/release.yml`: tests, then the Windows (exe, installer, portable zip, update zip), Linux (.deb, .tar.gz, .AppImage for x86_64 and arm64) and macOS (.dmg for Apple Silicon and Intel) builds, and a **draft** release with `RELEASE_NOTES.md`. Check it under **Releases**, then press **Publish release**.
 

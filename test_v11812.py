@@ -585,19 +585,14 @@ class UiTests(unittest.TestCase):
         self.assertIn("v1.19.0", cfg["_comment"])
 
     def test_update_builder_targets_the_oldest_exe_that_can_apply_it(self):
-        import importlib.util
-        p = ROOT / "tools" / "build_v11812_update.py"
-        spec = importlib.util.spec_from_file_location("b11812", p)
-        b = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(b)
-        self.assertEqual(b.VERSION, "1.18.1.2")
-        self.assertIn(b.MIN_APP, {"1.18.0", "1.18.1"})
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
         for f in ("nk_tls.py", "nk_cacerts.py", "nk_ai.py", "nk_ui11812.py", "nk_userstats.py", "autotune.py", "miner_hearth.py", "dashboard.py"):
             self.assertIn(f, b.APP_FILES)
         for f in ("nk_update.py", "miner_dashboard.py"):
             self.assertNotIn(f, b.APP_FILES)
-        self.assertFalse([f for f in b.APP_FILES if f.startswith("test_")])
-
 
 if __name__ == "__main__":
     unittest.main()

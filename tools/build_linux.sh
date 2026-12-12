@@ -19,7 +19,7 @@ D=build-linux/deb; rm -rf "$D"; mkdir -p "$D/DEBIAN" "$D/opt" "$D/usr/bin" "$D/u
 cp -a build-linux/dist/swarm-hub "$D/opt/swarm-hub"
 ln -s /opt/swarm-hub/swarm-hub "$D/usr/bin/swarm-hub"
 cp packaging/linux/swarm-hub.desktop "$D/usr/share/applications/"
-cp packaging/miner_hearth_512.png "$D/usr/share/icons/hicolor/512x512/apps/swarm-hub.png"
+cp packaging/swarm_hub_512.png "$D/usr/share/icons/hicolor/512x512/apps/swarm-hub.png"
 cp packaging/linux/swarm-hub.service "$D/usr/lib/systemd/user/"
 sed -e "s/@VERSION@/${VER}/" -e "s/@ARCH@/${DEBARCH}/" packaging/linux/control > "$D/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$D" "$OUT/swarm-hub_${VER}_${DEBARCH}.deb"
@@ -28,7 +28,7 @@ dpkg-deb --root-owner-group --build "$D" "$OUT/swarm-hub_${VER}_${DEBARCH}.deb"
 if command -v appimagetool >/dev/null 2>&1; then
   A=build-linux/AppDir; rm -rf "$A"; mkdir -p "$A/usr"
   cp -a build-linux/dist/swarm-hub "$A/usr/swarm-hub"
-  cp packaging/linux/swarm-hub.desktop "$A/"; cp packaging/miner_hearth_512.png "$A/swarm-hub.png"
+  cp packaging/linux/swarm-hub.desktop "$A/"; cp packaging/swarm_hub_512.png "$A/swarm-hub.png"
   printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/swarm-hub/swarm-hub" "$@"\n' > "$A/AppRun"; chmod +x "$A/AppRun"
   ARCH="$ARCH" appimagetool "$A" "$OUT/SwarmHub-v${VER}-${ARCH}.AppImage"
 else

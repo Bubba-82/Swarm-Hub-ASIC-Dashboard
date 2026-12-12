@@ -61,7 +61,7 @@ jobs:
           sudo curl -fsSL -o /usr/local/bin/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$A.AppImage"
           sudo chmod +x /usr/local/bin/appimagetool
           sudo apt-get update && sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64
-      - run: tools/build_linux.sh out
+      - run: bash tools/build_linux.sh out
         env: {APPIMAGE_EXTRACT_AND_RUN: "1"}
       - uses: actions/upload-artifact@v4
         with: {name: "linux-${{ matrix.os }}", path: out/*}
@@ -69,6 +69,7 @@ jobs:
   macos:
     needs: tests
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {runner: macos-latest, arch: arm64}   # Apple Silicon
@@ -78,12 +79,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
-      - run: tools/build_macos.sh out ${{ matrix.arch }}
+      - run: bash tools/build_macos.sh out ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with: {name: "macos-${{ matrix.arch }}", path: out/*}
 
   release:
     needs: [windows, linux, macos]
+    # Draft the release with whatever built: a macOS runner GitHub can't supply (queue / capacity) must not block
+    # the Windows and Linux packages. Re-run the macOS jobs later and upload their .dmg files to the draft.
+    if: ${{ always() && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

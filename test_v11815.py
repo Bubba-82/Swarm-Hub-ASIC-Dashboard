@@ -305,11 +305,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("min_interval_sec: float = 60.0", (ROOT / "autotune.py").read_text())
 
     def test_update_builder_exists(self):
-        s = (ROOT / "tools" / "build_v11815_update.py").read_text()
-        self.assertIn('MIN_APP = "1.18.0"', s)
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
         for f in ("nk_userstats.py", "miner_hearth.py", "nk_ui.py", "nk_ui11811.py"):
-            self.assertIn(f, s)
-
+            self.assertIn(f, b.APP_FILES)
+        for f in ("nk_update.py", "miner_dashboard.py"):
+            self.assertNotIn(f, b.APP_FILES)
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+_ROOT = Path(__file__).resolve().parent
+
 import nk_extras
 import nk_layout as L
 import nk_layout_ui
@@ -28,7 +30,7 @@ class CollapseUiTests(unittest.TestCase):
     def test_version_is_1_18_1_9(self):
         import autotune
         self.assertEqual(autotune.PROGRAM_VERSION, "1.19.0")
-        self.assertEqual(Path("VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual((_ROOT / "VERSION").read_text().strip(), "1.19.0")
 
     def test_chevron_button_is_accessible(self):
         js = nk_layout_ui.NKL_JS
@@ -157,7 +159,7 @@ class UiMapTests(unittest.TestCase):
 
     def test_generated_map_is_current(self):
         import sys
-        sys.path.insert(0, str(Path("tools").resolve()))
+        sys.path.insert(0, str((_ROOT / "tools").resolve()))
         import gen_uimap
         import nk_uimap_gen
         fresh = gen_uimap.render(gen_uimap.build(page()))
@@ -166,10 +168,10 @@ class UiMapTests(unittest.TestCase):
 
 class DocsTests(unittest.TestCase):
     def test_changelog_and_guide(self):
-        cl = Path("CHANGELOG.md").read_text(encoding="utf-8")
+        cl = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn("## v1.18.1.9 (2026-12-08, test build)", cl)
         self.assertLess(cl.index("## v1.19.0"), cl.index("## v1.18.1.8"))
-        ug = Path("docs/USER_GUIDE.md").read_text(encoding="utf-8")
+        ug = (_ROOT / "docs/USER_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("### Collapse and expand panels (v1.18.1.9)", ug)
         self.assertNotIn("Start collapsed", ug)
 

@@ -656,10 +656,14 @@ class ReleaseTests(unittest.TestCase):
         for mod in ("nk_verdicts", "nk_hostpc", "nk_ui11814"):
             self.assertIn(f'"{mod}"', spec)
         self.assertIn('"test_v11814"', spec)
-        upd = (ROOT / "tools" / "build_v11814_update.py").read_text(encoding="utf-8")
-        for mod in ("nk_verdicts.py", "nk_hostpc.py", "nk_ui11814.py", "nk_ai.py", "autotune.py", "dashboard.py", "miner_hearth.py"):
-            self.assertIn(f'"{mod}"', upd)
-        self.assertIn('MIN_APP = "1.18.0"', upd)
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        for f in ("nk_verdicts.py", "nk_hostpc.py", "nk_ui11814.py", "nk_ai.py", "autotune.py", "dashboard.py", "miner_hearth.py"):
+            self.assertIn(f, b.APP_FILES)
+        for f in ("nk_update.py", "miner_dashboard.py"):
+            self.assertNotIn(f, b.APP_FILES)
 
     def test_new_files_have_no_personal_identifiers(self):
         # the list is stored reversed so this file doesn't contain it either

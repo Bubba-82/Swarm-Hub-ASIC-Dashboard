@@ -316,9 +316,13 @@ class LiveUpdateTests(unittest.TestCase):
             self.assertEqual(make_update.check_against_baseline(pkg, base, tree), [])
 
     def test_v1181_package_builder(self):
-        import build_v1181_update
-        self.assertNotIn("nk_update.py", build_v1181_update.APP_FILES)
-        self.assertEqual((build_v1181_update.VERSION, build_v1181_update.MIN_APP), ("1.18.1", "1.18.0"))
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        for f in ("autotune.py", "miner_hearth.py", "dashboard.py"):
+            self.assertIn(f, b.APP_FILES)
+        for f in ("nk_update.py", "miner_dashboard.py"):
+            self.assertNotIn(f, b.APP_FILES)
 
     def test_startup_crash_is_written_to_the_log(self):
         try:
