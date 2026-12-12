@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Swarm Hub
+Comment=Dashboard and autotuner for home miners
+Exec=swarm-hub
+Icon=swarm-hub
+Terminal=false
+Categories=Utility;Monitor;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web dashboard for Miner Hearth (formerly miner-autotune), stdlib only.
+"""Local web dashboard for Swarm Hub (formerly miner-autotune), stdlib only.
 
 Served by the same process as the tuner. Binds 127.0.0.1 by default; the
 optional LAN listener (Settings > Phone / LAN access) adds PIN and read-only
@@ -42,6 +42,15 @@ import nk_ui1162
 import nk_ui117
 import nk_ui1171
 import nk_ui118
+import nk_ui11811
+import nk_ui11812
+import nk_ui11814
+import nk_ui11816
+import nk_ui11817
+import nk_ui11818
+import nk_ui11819
+import nk_ui1190
+import nk_layout_ui
 from miner_hearth import is_loopback
 
 LOG = logging.getLogger("autotune.dashboard")
@@ -208,7 +217,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .card.unparsed { border-color: var(--warn); }
   .parse-err { color: var(--warn); font-size: .82rem; margin: 8px 0; background: rgba(240,193,74,.08); border-radius: 8px; padding: 8px 10px; }
   .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  /* v1.18.1.3: Rename / Restart / Remove (and the move arrows) always stay together on one line */
+  .card-btns { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+  .card-btns .icon-btn { padding: 2px 6px; }
   .name { font-size: 1.05rem; font-weight: 650; }
   .icon-btn {
     background: transparent; border: 1px solid var(--border); color: var(--muted);
@@ -622,7 +634,7 @@ function renderFleetSummary(fleet) {
     <div class="fleet-stat"><label>Fleet Efficiency</label><div class="val">${esc(fmt(f.fleet_j_per_th, 1, "J/TH"))}</div></div>
     <div class="fleet-stat"><label>Hottest Chip</label><div class="val temp ${tempClass(f.hottest_chip_c, 65, 80)}">${esc(chipStr)}</div><div class="tiny">${esc(f.hottest_chip_device || "")}</div></div>
     <div class="fleet-stat"><label>Hottest VR</label><div class="val temp ${tempClass(f.hottest_vr_c, 65, 70)}">${esc(vrStr)}</div><div class="tiny">${esc(f.hottest_vr_device || "")}</div></div>
-    <div class="fleet-stat"><label>Best Share Ever</label><div class="val">${esc(bestStr)}</div><div class="tiny">${esc(f.best_share_device || "")}</div></div>
+    <div class="fleet-stat"><label>Best Share Ever</label><div class="val mh-best">${esc(bestStr)}</div><div class="tiny">${esc(f.best_share_device || "")}</div></div>
   `;
 }
 
@@ -721,9 +733,10 @@ function renderCard(d, dry) {
        </form>`
     : `<div class="name-row">
          <div class="name"><span class="dot ${online ? "on" : "off"}"></span>${esc(d.name)}</div>
-         <button class="icon-btn" type="button" title="Rename device" onclick="startRename('${esc(d.name)}')">Rename</button>
+         <span class="card-btns"><button class="icon-btn" type="button" title="Rename device" onclick="startRename('${esc(d.name)}')">Rename</button>
+         ${typeof nk11812RestartBtn === "function" ? nk11812RestartBtn(d, online) : ""}
          <button class="icon-btn danger" type="button" title="Remove this machine from dashboard" onclick="removeDevice('${esc(d.name)}', ${online ? "true" : "false"})">Remove</button>
-         ${moveBtns}
+         ${moveBtns}</span>
        </div>`;
 
   const globalAuto = !!(lastStatus && lastStatus.autotune_enabled);
@@ -735,7 +748,7 @@ function renderCard(d, dry) {
             ? `<span class="badge paused" title="Per-machine autotune is ON, but global autotune is OFF">paused (global off)</span>`
             : `<span class="badge ${dry ? "dry" : "live"}">${dry ? "watching (dry-run)" : "autotune on"}</span>`));
 
-  const subtitle = `${esc(d.ip)} · ${esc(d.type)}${d.model ? " · " + esc(d.model) : ""}${d.version ? " · " + esc(d.version) : ""}`;
+  const subtitle = `${typeof nk11812IpLink === "function" ? nk11812IpLink(d) : esc(d.ip)} · ${esc(d.type)}${d.model ? " · " + esc(d.model) : ""}${d.version ? " · " + esc(d.version) : ""}`;
   const action = d.last_action ? d.last_action : "—";
   const when = d.last_action_at ? d.last_action_at : "";
 
@@ -798,12 +811,13 @@ function renderCard(d, dry) {
     const bosSection = isFieldVisible("s19_tuner") ? renderBraiinsPowerSection(d) : "";
     const metricsAnt = [
       isFieldVisible("hashrate") ? `<div class="metric"><label>Hashrate (5s)</label><div class="val">${fmtHashrate(d.hashrate_ghs)}</div>${hrSub ? `<div class="chips">${esc(hrSub)}</div>` : ""}</div>` : "",
-      isFieldVisible("asic_temp") ? `<div class="metric"><label>Max chip temp</label><div class="val temp ${tempClass(d.asic_temp_c, 75, 85)}">${fmt(d.asic_temp_c, 1, "°C")}</div>${isFieldVisible("wifi_system") ? `<div class="chips">Uptime: <b>${esc(fmtUptime(d.uptime_sec))}</b></div>` : ""}</div>` : "",
+      isFieldVisible("asic_temp") ? `<div class="metric"><label>Max chip temp</label><div class="val temp ${tempClass(d.asic_temp_c, 75, 85)}">${fmt(d.asic_temp_c, 1, "°C")}</div>${!isFieldVisible("s19_boards") && d.board_temps && d.board_temps.length ? `<div class="chips">Boards: <b>${esc(d.board_temps.map(t => Number(t).toFixed(0) + "°").join(" · "))}</b></div>` : ""}</div>` : "",
       isFieldVisible("power_efficiency") ? `<div class="metric"><label>Power &amp; Limit</label><div class="val">${esc(pwrStr)}</div>${pwrBar}${isFieldVisible("s19_tuner") && d.tuner_mode ? `<div class="chips">Tuner: <b>${esc(d.tuner_mode)}</b></div>` : ""}</div>` : "",
-      isFieldVisible("power_efficiency") ? `<div class="metric"><label>Efficiency</label><div class="val">${fmt(d.j_per_th, 1, "J/TH")}</div>${isFieldVisible("shares_best_diff") ? `<div class="chips">Best share: <b>${esc(fmtDiff(d.best_diff, d.best_diff_display))}</b></div>` : ""}</div>` : "",
+      isFieldVisible("power_efficiency") ? `<div class="metric"><label>Efficiency</label><div class="val">${fmt(d.j_per_th, 1, "J/TH")}</div>${isFieldVisible("shares_best_diff") && !isFieldVisible("session_best") ? `<div class="chips">Best share: <span class="mh-best">${esc(fmtDiff(d.best_diff, d.best_diff_display))}</span></div>` : ""}</div>` : "",
       isFieldVisible("s19_boards") ? boardsHtml : "",
       isFieldVisible("fans") ? `<div class="metric full"><label>Fans</label>${fansHtml}</div>` : "",
       isFieldVisible("last_share") ? `<div class="metric"><label>Last share</label><div class="val" style="font-size:.95rem">${esc(fmtLastShare(d))}</div></div>` : "",
+      isFieldVisible("session_time") ? `<div data-nkf="session_time" class="metric"><label>Session time</label><div class="val" style="font-size:.95rem">${esc(d.uptime_sec != null ? fmtUptime(d.uptime_sec) : "—")}</div></div>` : "",
       isFieldVisible("shares_best_diff") ? `<div class="metric"><label>Shares</label><div class="chips">${shareParts || "—"}</div></div>` : "",
     ].filter(Boolean).join("");
     return `<article class="card${online ? (unparsed ? " unparsed" : "") : " offline"}" data-device="${esc(d.name)}" ondragover="onCardDragOver(event)" ondragleave="onCardDragLeave(event)" ondrop="onCardDrop(event, '${esc(d.name)}')">
@@ -895,8 +909,8 @@ function renderCard(d, dry) {
     : "—";
   const rejList = (d.rejected_reasons || []).map(r => `${r.message}${r.count != null ? " (" + r.count + ")" : ""}`).join(", ");
   const bestLine = [
-    d.best_session_diff != null ? `Sess: <b>${esc(fmtDiff(d.best_session_diff, d.best_session_diff_display))}</b>` : "",
-    d.best_diff != null ? `Best: <b>${esc(fmtDiff(d.best_diff, d.best_diff_display))}</b>` : "",
+    d.best_session_diff != null ? `Sess: <span class="mh-best">${esc(fmtDiff(d.best_session_diff, d.best_session_diff_display))}</span>` : "",
+    d.best_diff != null ? `Best: <span class="mh-best">${esc(fmtDiff(d.best_diff, d.best_diff_display))}</span>` : "",
   ].filter(Boolean).join(" · ");
 
   const wifiStr = d.wifi_rssi != null ? `${d.wifi_rssi} dBm (${d.wifi_quality || ""})` : "—";
@@ -960,6 +974,7 @@ function renderCard(d, dry) {
     isFieldVisible("power_efficiency") ? `<div class="metric"><label>Power &amp; Efficiency</label><div class="val">${fmt(d.power_w, 1, "W")}${d.j_per_th != null ? ` <small>${fmt(d.j_per_th, 1, "J/TH")}</small>` : ""}</div></div>` : "",
     isFieldVisible("error_rate") ? `<div class="metric"><label>HW error rate</label><div class="val ${eCls}">${esc(errMain)}${errNote ? ` <small>${esc(errNote)}</small>` : ""}</div></div>` : "",
     isFieldVisible("last_share") ? `<div class="metric"><label>Last share</label><div class="val" style="font-size:.95rem">${esc(fmtLastShare(d))}</div></div>` : "",
+    isFieldVisible("session_time") ? `<div data-nkf="session_time" class="metric"><label>Session time</label><div class="val" style="font-size:.95rem">${esc(d.uptime_sec != null ? fmtUptime(d.uptime_sec) : "—")}</div></div>` : "",
     isFieldVisible("shares_best_diff") ? `<div class="metric"><label>Shares &amp; Best diff</label><div class="chips"><b>${esc(shareText)}</b>${bestLine ? `<br>${bestLine}` : ""}${rejList ? `<br>Rej: ${esc(rejList)}` : ""}</div></div>` : "",
     isFieldVisible("wifi_system") ? `<div class="metric full"><label>WiFi &amp; System</label><div class="chips">WiFi: <b>${esc(wifiStr)}</b>${netExtras ? ` · ${esc(netExtras)}` : ""}</div></div>` : "",
     isFieldVisible("asic_domains") ? domainsHtml : "",
@@ -971,7 +986,7 @@ function renderCard(d, dry) {
       ${badgeHtml}
     </div>
     <div class="metrics">${metricsTunable}</div>
-    ${parseErr}${isFieldVisible("sparklines") ? renderSparklines(d) : ""}${isFieldVisible("voltage_reason") ? vReasonHtml : ""}${isFieldVisible("manual_control") ? manualHtml : ""}${renderOverridesSection(d)}${isFieldVisible("pool_info") ? renderPoolSection(d) : ""}
+    ${parseErr}${isFieldVisible("sparklines") ? renderSparklines(d) : ""}${isFieldVisible("voltage_reason") ? vReasonHtml : safetyBanner}${isFieldVisible("manual_control") ? manualHtml : ""}${renderOverridesSection(d)}${isFieldVisible("pool_info") ? renderPoolSection(d) : ""}
     ${isFieldVisible("action_log") ? `<div class="action"><strong>${esc(action)}</strong> ${esc(when)}<br>${esc(d.last_reason || "")}</div>` : ""}
     <div class="row-actions">
       <button class="btn start" ${enabled ? "disabled" : ""} onclick="setDevice('${esc(d.name)}', true)">Start autotune</button>
@@ -1039,7 +1054,9 @@ function renderBraiinsPowerSection(d) {
   const noticeHtml = notice ? `<div class="mini-note ${notice.cls}">${esc(notice.text)}</div>` : "";
   const toggleBtn = `<button class="icon-btn" type="button" onclick="toggleBosEditor('${esc(d.name)}')">${isOpen ? "Hide" : "Configure"}</button>`;
   const summaryLine = `Auto power-target: <b>${enabled ? "ON" : "OFF"}</b> (${esc(d.bos_min_watts ?? 2000)}–${esc(d.bos_max_watts ?? 3500)} W, step ${esc(d.bos_step_watts ?? 50)} W, cooldown ${esc(d.bos_cooldown_sec ?? 300)}s)`;
-  const lastLine = d.bos_last_reason ? `<div class="mini-note">${esc(d.bos_last_reason)}</div>` : "";
+  const lastLine = (d.bos_cap_note ? `<div class="mini-note mh-cap-note">⚠ ${esc(d.bos_cap_note)}</div>` : "")
+    + (d.bos_last_reason && d.bos_last_reason !== d.bos_cap_note ? `<div class="mini-note">${esc(d.bos_last_reason)}</div>` : "")
+    + (d.power_limit_w ? `<div class="mini-note">Power limit the miner is holding: <b>${esc(Math.round(d.power_limit_w))} W</b>${d.bos_requested_w && Math.abs(d.bos_requested_w - d.power_limit_w) >= 25 ? ` (Swarm Hub asked for ${esc(d.bos_requested_w)} W)` : ""}</div>` : "");
   if (!isOpen) {
     return `<div class="panel-box">
       <div class="panel-head"><span>Braiins OS+ Power Target</span><div style="display:flex;gap:6px"><button class="icon-btn" type="button" onclick="testBraiinsConnection('${esc(d.name)}', false)">Test connection</button>${toggleBtn}</div></div>
@@ -1249,8 +1266,8 @@ async function submitRename(ev, oldName) {
 
 async function removeDevice(name, isOnline) {
   const msg = isOnline
-    ? `Remove "${name}" from Miner Hearth?\n\nThis machine is currently online. Removing it deletes it from config/userdata and clears its saved overrides, state, and history references (the miner itself is not touched).`
-    : `Remove "${name}" from Miner Hearth?\n\nThis deletes it from config/userdata and clears its saved overrides, state, and history references.`;
+    ? `Remove "${name}" from Swarm Hub?\n\nThis machine is currently online. Removing it deletes it from config/userdata and clears its saved overrides, state, and history references (the miner itself is not touched).`
+    : `Remove "${name}" from Swarm Hub?\n\nThis deletes it from config/userdata and clears its saved overrides, state, and history references.`;
   if (!window.confirm(msg)) return;
   try {
     await post("/api/device/" + encodeURIComponent(name) + "/remove", {});
@@ -1611,7 +1628,7 @@ setInterval(refresh, 3000);
 </body>
 </html>
 """
-DASHBOARD_HTML = nk_ui118.inject118(nk_ui1171.inject1171(nk_ui117.inject117(nk_ui1162.inject1162(nk_ui116.inject116(nk_ui1155.inject1155(nk_ui115.inject115(nk_ui114.inject114(nk_ui113.inject113(nk_ui110.inject110(nk_ui19.inject19(nk_ui.inject(DASHBOARD_HTML)))))))))))).replace("__APP_VERSION__", APP_VERSION)
+DASHBOARD_HTML = nk_layout_ui.inject_layout(nk_ui1190.inject1190(nk_ui11819.inject11819(nk_ui11818.inject11818(nk_ui11817.inject11817(nk_ui11816.inject11816(nk_ui11814.inject11814(nk_ui11812.inject11812(nk_ui11811.inject11811(nk_ui118.inject118(nk_ui1171.inject1171(nk_ui117.inject117(nk_ui1162.inject1162(nk_ui116.inject116(nk_ui1155.inject1155(nk_ui115.inject115(nk_ui114.inject114(nk_ui113.inject113(nk_ui110.inject110(nk_ui19.inject19(nk_ui.inject(DASHBOARD_HTML)))))))))))))))))).replace("__APP_VERSION__", APP_VERSION))))
 
 
 class MemoryLogHandler(logging.Handler):
@@ -2407,6 +2424,8 @@ def make_handler(state: SharedState):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for k, v in (getattr(content_type, "headers", None) or {}).items():  # v1.19.0: e.g. Content-Disposition for schematics
+                self.send_header(str(k), str(v))
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)

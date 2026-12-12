@@ -1,5 +1,5 @@
 {
-  "_comment": "Shipped defaults and limits for Miner Hearth v1.18.0. Discovered miners and user preferences are stored separately in userdata/devices.json so future updates never erase your machines.",
+  "_comment": "Shipped defaults and limits for Swarm Hub v1.19.0. Discovered miners and user preferences are stored separately in userdata/devices.json so future updates never erase your machines.",
   "log_dir": "logs",
   "log_file": "autotune.log",
   "csv_file": "autotune.csv",

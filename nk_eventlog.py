@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Miner Hearth v1.15.4: persistent, redacted full event / telemetry log (stdlib only).
+"""Swarm Hub v1.15.4: persistent, redacted full event / telemetry log (stdlib only).
 
-Everything Miner Hearth does and regular snapshots from every connected miner are
+Everything Swarm Hub does and regular snapshots from every connected miner are
 appended to daily JSON Lines files under userdata/logs/:
 
     userdata/logs/nk-events-YYYY-MM-DD.jsonl      (today, plain text)
@@ -470,7 +470,7 @@ class EventLog:
             self.write("unclean_shutdown_detected", level="warn", previous_version=prev.get("version"),
                        previous_start=iso_local(_num(prev.get("started")) or 0.0) if prev.get("started") else None,
                        last_seen=iso_local(last) if last else None,
-                       note="The previous Miner Hearth run ended without a clean stop (crash, kill, power loss or Windows restart).")
+                       note="The previous Swarm Hub run ended without a clean stop (crash, kill, power loss or Windows restart).")
         now = self.clock()
         self.write("app_start", level="info", version=self.app_version, python=sys.version.split()[0], os=platform.platform(),
                    frozen=bool(getattr(sys, "frozen", False)), pid=os.getpid(), **info)
@@ -494,7 +494,7 @@ class EventLog:
             return
         if self._last_heartbeat and now - self._last_heartbeat > max(3 * interval, 900.0):
             self.write("nk_gap_detected", level="warn", gap_sec=round(now - self._last_heartbeat),
-                       note="Miner Hearth did not run its background loop for this long (PC sleep, freeze or clock change).")
+                       note="Swarm Hub did not run its background loop for this long (PC sleep, freeze or clock change).")
         self._last_heartbeat = now
         self.write("heartbeat", level="debug", threads=threading.active_count(), log=self.stats_brief(), **info)
         run = self._state.get("run") if isinstance(self._state.get("run"), dict) else {}
@@ -641,7 +641,7 @@ class EventLog:
                 self.write("comm_restored", device=name, level="info", consecutive_failures=st["fails"], outage_sec=round(outage),
                            first_error=st["first_error"], last_error=st["last_error"], latency_ms=lat, miner_uptime_sec=up,
                            miner_kept_running=kept_running,
-                           verdict=("miner kept running; Miner Hearth lost contact (network / API)" if kept_running
+                           verdict=("miner kept running; Swarm Hub lost contact (network / API)" if kept_running
                                     else ("miner rebooted during the outage" if kept_running is False else "unknown (no uptime reported)")))
             elif st["online"] is None:
                 self.write("comm_first_ok", device=name, level="info", latency_ms=lat, miner_uptime_sec=up)

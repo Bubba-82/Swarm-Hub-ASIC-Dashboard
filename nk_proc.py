@@ -1,6 +1,6 @@
-"""Miner Hearth v1.16.3: the only place that starts child processes.
+"""Swarm Hub v1.16.3: the only place that starts child processes.
 
-MinerHearth.exe is a windowed (no-console) program. On Windows, when a windowed program starts a console
+SwarmHub.exe is a windowed (no-console) program. On Windows, when a windowed program starts a console
 tool (ipconfig, powershell, ...) without CREATE_NO_WINDOW, Windows opens a new console window for the tool,
 and it flashes on screen until the tool exits. Every child process therefore goes through run(),
 check_output() or popen() here, which always pass CREATE_NO_WINDOW and a hidden STARTUPINFO on Windows.
@@ -25,7 +25,7 @@ def hidden_kwargs(kwargs: Optional[dict[str, Any]] = None, gui: bool = False, is
                   startupinfo_factory: Optional[Callable[[], Any]] = None) -> dict[str, Any]:
     """Return a copy of subprocess kwargs that cannot open a console window on Windows.
 
-    gui=True is only for relaunching Miner Hearth itself: the child has its own window, so it is started
+    gui=True is only for relaunching Swarm Hub itself: the child has its own window, so it is started
     detached (no console) but not with SW_HIDE, which would hide the dashboard window.
     """
     out = dict(kwargs or {})

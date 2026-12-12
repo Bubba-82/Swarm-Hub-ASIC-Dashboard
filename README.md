@@ -1,108 +1,108 @@
-# Miner Hearth
+# Swarm Hub (v1.19.0)
 
-**A free dashboard and auto-tuner for home crypto miners, for Windows, Linux servers, Docker, Umbrel and 5tratumOS.** Miner Hearth keeps your miners tuned, watched and honest about the odds: it adjusts frequency and voltage on Bitaxe-class miners from their temperatures and error rate, monitors Antminers and many other ASICs, tells you when a machine has a problem, and alerts you (sound, Windows toast, Discord, Telegram or ntfy) when one of your machines finds a block. It can also watch your own Bitcoin node, Lightning node and Electrum server.
+**Swarm Hub** (formerly **Miner Hearth**) keeps your home miners tuned, watched and honest about the odds. It auto-tunes **AxeOS** miners (Bitaxe-class, NerdQAxe / NerdOCTAxe) up to **850 MHz** by default (by hand up to 1000 MHz / 1300 mV, with warnings; NerdOCTAxe capped at **800 MHz** normal max unless overclock opt-in is enabled)), monitors **Antminer S19** over CGMiner (TCP 4028) with optional **Braiins OS+** power-target management, and shows everything in one dashboard window.
 
-It runs entirely on your own computer. There is no account, no cloud service and no telemetry. Nothing is preset: you add your own machines with **Scan LAN**, and everything you add stays in a local `userdata` folder.
+Donate BTC: `bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf` (also in the app header with a **Copy** button).
 
-**Download:** get the latest installer or portable zip from the **[Releases page](https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard/releases/latest)**.
+It is pure Python 3 standard library (no pip packages) and ships as a single Windows program, **`SwarmHub.exe`** (installer or portable zip), plus a headless web edition for Linux, Docker, Umbrel and 5tratumOS (see below). Nothing is preset for anyone's machines: `config.json` ships with `"devices": []`, and everything you add lives in `userdata\`, so the folder is safe to share (just don't share `userdata\`).
 
-**Used the program under its old name (up to v1.16.3)?** v1.17.0 is the same program; your machines and settings move over automatically. See [docs/MIGRATION.md](docs/MIGRATION.md).
+> 💬 **Help & support:** questions or problems? Message **bubba_82** on Discord (also in the app header with a **Copy** button).
 
-Donate BTC: `bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf`
+## Screenshots
 
----
+All screenshots use made-up demo machines (Gamma-01, Gamma-02, S19-Pro-01 on documentation IPs 192.0.2.x) and demo wallet amounts.
 
-## Supported miners
+![Main dashboard: minimal machine cards, wallet balances, collapsible panels and the Discord support spot](docs/screenshots/01-dashboard.png)
 
-| Family | What Miner Hearth does |
+![Troubleshoot / Board test points](docs/screenshots/02-troubleshoot-test-points.png)
+
+![Edit layout: show, hide, reorder, resize and collapse panels](docs/screenshots/03-edit-layout.png)
+
+## What's new in v1.19.0
+
+- **New name: Swarm Hub** (was Miner Hearth). Settings move automatically (see *Upgrading* below).
+- **Wallet balances panel:** type a coin and an amount (no addresses) and see its live fiat value and the total. Personal tracking only, not trading.
+- **Minimal machine cards:** hashrate, best difficulty (session / all-time) with shares, temperatures, last share, session time and power / efficiency are on by default; every other field can be turned on in Settings → Display fields.
+- **Offline open-source schematics** in Board test points (Bitaxe Gamma 601, Bitaxe Hex, Lucky Miner LV07; licences in `schematics/ATTRIBUTIONS.md`).
+- **Discord support spot** in the dashboard header and footer.
+- Installers for **Windows, Linux and macOS**. Full list: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+## Install
+
+| System | Download | How |
+| --- | --- | --- |
+| **Windows 10/11** | `SwarmHub-Setup-v1.19.0.exe` or `SwarmHub-v1.19.0-windows-portable.zip` | Run the installer, or unzip anywhere and start `SwarmHub.exe`. Already on 1.18.x? Settings → Live Updates → `SwarmHub-update-v1.19.0-for-1.18.0.zip`. |
+| **Debian / Ubuntu / Raspberry Pi OS (64-bit)** | `swarm-hub_1.19.0_amd64.deb` / `_arm64.deb` | `sudo apt install ./swarm-hub_1.19.0_amd64.deb`, then start **Swarm Hub** from the menu or run `swarm-hub`. Optional: `systemctl --user enable --now swarm-hub`. |
+| **Other Linux** | `SwarmHub-v1.19.0-<arch>.AppImage` or `SwarmHub-v1.19.0-linux-<arch>.tar.gz` | `chmod +x SwarmHub-*.AppImage` and run it, or unpack the tar.gz and run `swarm-hub/swarm-hub`. |
+| **macOS 12+ (Apple Silicon / Intel)** | `SwarmHub-v1.19.0-macos-arm64.dmg` / `-x86_64.dmg` | Open the dmg, drag **Swarm Hub** to Applications. The app is not signed: the first time, right-click → **Open**. |
+| **Docker / Umbrel / 5tratumOS** | `deploy/docker-compose.yml`, [umbrel/](umbrel/README.md), [5tratumos/](5tratumos/README.md) | `docker compose -f deploy/docker-compose.yml up -d`, then open `http://<server>:8080`. |
+| **From source (any OS)** | this repository | Python 3.10+, no pip packages: `python3 miner_dashboard.py --headless` (or `python3 autotune.py --dashboard`). |
+
+On Linux and macOS the dashboard opens in your browser; data lives in `~/.local/share/swarm-hub` (Linux) or `~/Library/Application Support/Swarm Hub` (macOS).
+
+## Feature overview
+
+| Area | What it does |
 | --- | --- |
-| **AxeOS / ESP-Miner**: Bitaxe (Gamma and other AxeOS models, Bitaxe Touch), NerdQAxe / NerdQAxe+ / NerdOCTAxe, QAxe, hexOS, Lucky Miner LV06–LV08 | Full monitoring and **autotune** (frequency by temperature, core voltage by hardware-error rate, emergency drop on overheating), pool changes, restart, fault clear |
-| **Antminer** (stock Bitmain firmware: S19 / S21 / T21 / L7 / L9 / KS …) | Monitoring over the CGMiner API (hashboards, fans, pools, shares); reboot with a web password you save |
-| **Braiins OS+** (S19, S21, Mini Miner) | Monitoring plus optional power-target management (off by default) |
-| **VNish, LuxOS, Whatsminer, Avalon, Goldshell, IceRiver, Elphapex, Sealminer, FutureBit Apollo** | Monitoring; write controls are opt-in per machine |
-| **Anything else with a CGMiner, Prometheus or JSON API** | Read-only generic adapters |
+| **Autotune (AxeOS)** | Frequency steps by temperature, voltage by HW-error tolerance (target 0%, 0.5–1% acceptable, >1% out of tolerance), emergency drop at ASIC ≥ 62.5 °C / VR ≥ 65 °C. Global caps & targets plus per-machine overrides. Capability-based, never by IP or hostname. |
+| **Antminer S19** | CGMiner monitoring (hashboards, fans, pools). Optional Braiins OS+ power-target nudging (gRPC `braiins.bos.v1` :50051, REST fallback), default OFF, with a read-only **Test connection**. |
+| **Block-found alerts** | Triggers when a share / best-session difficulty ≥ the network difficulty **of the coin that machine mines**. v1.16: two short alerts: **Block Found #height** (payout address from the pool username, worker, the difficulty of the share that found the block (v1.16.1; never the best difficulty, "unknown" when nothing reports it), network difficulty, e.g. 2.35M) and **Block Confirmed #height** only once that coin's own blockchain / explorer shows the block paying your address. The height is left off when it is not known. |
+| **Problem alerts** | Machine offline, sharp hashrate drop, switched to fallback pool, no shares for N minutes. Each can be toggled, thresholds are configurable, cooldowns prevent spam. |
+| **Notifications** | Dashboard banner, original 8-bit sounds (coin chime, 1-up, level clear, power-up, treasure chest, victory fanfare, alarm) or your own .wav/.mp3, master mute, and a Windows toast. |
+| **Power cost & profit** | Electricity rate + currency, cost per machine and fleet, expected sats/day (estimate), BTC price, break-even electricity rate. |
+| **Block odds** | Per machine and fleet: chance of a block per day / month / year and expected time to block at current difficulty. v1.9: a separate odds panel per coin (BTC, BCH, BSV, XEC, DGB-SHA256, Fractal), each with that coin's own difficulty. |
+| **Coin detection** | Works out which SHA-256 coin each machine mines from its stratum job (block height / network difficulty compared with each chain's tip), the payout-address format and the pool host name. Shows "unknown" when unsure; per-machine manual override in Settings → Coins. |
+| **Time-of-use schedule** | Peak windows (days + hours) that lower the Axe frequency cap or the Braiins power-target ceiling. The tuner keeps working inside the limits; emergency protection always wins. |
+| **History** | 24 h, 7-day (5-min buckets) and 30-day (30-min buckets) charts per machine or fleet, CSV export. Dashed 24 h average hashrate line with its value on the hashrate chart. |
+| **Session best share** | Antminer / Braiins: best share since the miner's last restart next to the all-time best (from the API's since-start value, else derived and reset when uptime drops). Persisted in `userdata\session_best.json`. |
+| **Pool health** | Accepted / rejected / stale shares, reject rate, miner-reported ping and ping loss per machine; alert when a pool starts rejecting shares. **Pool comparison** table: accepted/rejected, latency and uptime per pool over 24 h / 7 days. |
+| **Ambient / intake temperature** | Shown where the miner reports it (AxeOS ambient keys; Antminer explicit ambient or the coolest board-inlet sensor, labelled as such). |
+| **Chip health** | Logs the lowest voltage that ran stable at each frequency per day and flags possible wear when the same frequency needs noticeably more voltage than it used to. |
+| **Quiet mode** | Scheduled fan cap for AxeOS machines (e.g. nights); the tuner lowers frequency to stay on target, and emergency temperatures hand the fan straight back to automatic. Off by default. |
+| **Maintenance restarts** | Optional weekly restart and auto-restart of a hung miner (hashrate 0 while the API answers, for N minutes). Rate-limited (max per 24 h, minimum gap, 15-min grace). Off by default. |
+| **Fleet comparison** | Sortable table: coin, hashrate, J/TH, power, error rate, pool reject rate, chip and ambient temperature, uptime. |
+| **Webhooks** | Discord, Telegram and ntfy, with per-alert-type toggles and a **Send test** button. Off by default; URLs/tokens are secrets (hidden from LAN clients, left out of backups unless "Include passwords"). |
+| **Appearance & layout** | Dark, light and high-contrast themes; °C or °F display (all limits and logic stay in °C). Drag-and-drop (or ▲/▼) ordering of card fields, summary-bar items and dashboard sections (e.g. charts above the cards), persisted, with *Reset layout*. |
+| **Tuning timeline** | Every frequency / voltage / power-target change with reason, source (autotune, emergency, schedule, manual, braiins) and time; `userdata\tuning_log.jsonl`, rotated at 1 MB × 3. |
+| **Network stats** | Block height, difficulty and next difficulty adjustment (% and ETA) in the header. |
+| **Phone access** | Opt-in LAN listener (0.0.0.0, your port) with optional PIN and read-only mode. Default stays this-PC-only. Mobile-friendly layout. |
+| **Backup / restore** | One JSON file with machines, overrides, visible fields, card order, alerts, sounds and schedules. Passwords excluded unless you tick "Include passwords". |
+| **Firmware notices** | Daily check of GitHub releases (bitaxeorg/ESP-Miner, shufps/ESP-Miner-NerdQAxePlus) and the Braiins OS feed; a badge appears when a machine runs older firmware. Silent when offline. |
+| **Fault flags & explainers (v1.10)** | Per-card error badge from the miner's own fault flags: AxeOS `overheat_mode`, `power_fault`, `hardware_fault`, `miningPaused`, reset reason; NerdQAxe+ `boardError` / `shutdown` / `lastResetReason`; stock Antminer empty or missing hashboards (`chain_acn`/`chain_acs`) and fans at 0 RPM; Braiins OS+ error codes and status (saved login). Each fault opens a plain-English explainer (meaning, likely cause, first checks, guide link). Codes that are not in the catalog are shown word-for-word as "Unmapped". |
+| **Clear / Reset (v1.10)** | Manual button per fault, never automatic: AxeOS clear overheat flag / resume / restart, NerdQAxe+ restart (OTP respected), Braiins OS+ resume or restart (never factory reset), stock Bitmain reboot over HTTP Digest **only** with a web password you saved yourself. Asks first, blocked while hot or offline, rate-limited, dry-run aware, logged. |
+| **Fault history, logs, diagnostics (v1.10)** | Timeline of faults appearing / clearing, your resets and auto-restarts (`userdata\fault_history.json`); optional *Hardware fault* webhook (off by default); **Capture log** saves the miner's log (AxeOS, Braiins OS+, stock Bitmain) and explains known lines; **Diagnostics** downloads a redacted JSON bundle for support. |
+| **Pool switches & restarts are not faults (v1.15.5)** | When a miner's configured pool changes (from Swarm Hub or on the miner itself), Swarm Hub restarts a miner, or a miner reboots, the alerts that are normal during that process (offline, hashrate drop, no shares, fallback pool, pool rejects, and start-up readings such as a -1 °C sensor or "pool not connected") are paused for up to 10 min and the card shows a blue info note instead. The pause ends as soon as the miner is hashing and getting shares accepted on its primary pool, and the hashrate / share baselines start fresh. Overheating, VR temperature and real hardware faults always alert; a miner that has not recovered when the pause ends gets one alert saying so ("did not recover after the pool switch"). **Pause alerts** on a card silences one machine for planned work. Settings → Pool Switches & Restarts. |
+| **Full event log (v1.15.4)** | Append-only, redacted JSON Lines log in `userdata\logs\nk-events-YYYY-MM-DD.jsonl` (earlier days gzip-compressed): every alert raised / recovered / dismissed, fault appearing / clearing / reset, connection loss and recovery with the exact error, exception class, failure count and API latency, miner reboots (uptime going backwards), pool switches / failovers, session-best resets, every tuning / power-target / frequency / voltage change, restarts, time-of-use and quiet windows, firmware checks, settings changes, app start / stop / unclean shutdown, uncaught exceptions with tracebacks, plus a telemetry snapshot of every machine every 5 min and all raw API fields hourly. Kept 14 days / 200 MB by default. **Settings → Full Event Log → Export full log** makes one zip (24 h / 7 days / 30 days / everything) that is safe to send for review. |
+| **Live updates (v1.16)** | Off by default. Point Swarm Hub at an update package you trust (a .zip file or an https:// URL you enter); it checks the SHA-256 manifest (and an Ed25519 signature against keys you trust, if you add any) before anything is applied. Coin data, miner plugins and dashboard files reload at once; program files use **Quick restart** (state saved, tuner paused safely, resumed). **Roll back** / **Remove all** at any time. No update server; nothing is downloaded on its own. Packages are made with `tools/make_update.py`. |
+| **Saved pools (v1.16.2)** | A library of stratum pools (name, `stratum+tcp://` / `stratum+ssl://` address and port, username with an optional `{worker}` placeholder, password (default `x`, masked, kept on this PC), optional coin auto-detected from the host) in `userdata\saved_pools.json`, so updates and restarts keep it; it ships empty. Add / edit / delete / reorder in **Settings → Saved Pools**, or **Save this pool** from a machine's primary or fallback pool (and each row of an Antminer / Braiins pool list). In a machine's pool editor, pick saved pools for the primary (and fallback, where the firmware allows it) and optionally use the machine's name as the worker. Export / import as JSON. |
+| **Node monitoring (v1.17)** | Off by default (**Settings → Node Monitoring**). Watches your own **Bitcoin Core / Knots** node over RPC (sync %, height vs. headers and the network, peers, mempool, size on disk; alerts when it is down, falls behind or has no peers), other coins' nodes with the same RPC (eCash, CHTA, BCH, DigiByte, ...), **LND** / **Core Lightning** (synced to chain, active / inactive / pending channels, peers), **Fulcrum / Electrs** (tip compared with your node or the network), and this computer's **CPU, temperature, memory and disk** (low-disk and temperature alerts). RPC passwords, cookie paths, macaroons and runes stay in `userdata\nodes.json` on the Swarm Hub computer and never reach a browser; nodes can only be added or changed on that computer. Alerts use the usual sounds / notifications / webhooks ("Node alerts"). On Umbrel the Bitcoin and Electrs apps are picked up automatically. |
+| **Troubleshoot & board test points (v1.18.1.9)** | **Troubleshoot** button on every card: guided steps built from the machine's live readings (steps that don't apply are skipped), with the board's test points (powered / unpowered, expected value, tolerance, what an abnormal reading means, confidence, source). **Details → Board test points** shows the tables per device type. Nothing is invented: no published value says "no verified value"; community values are labelled; where sources disagree both are shown. Bitmain guides are link-only (page and link, no copied figures). The AI helper answers these from the table and only explains. See [docs/BOARD_TEST_POINTS.md](docs/BOARD_TEST_POINTS.md). |
+| **Details panel (v1.10)** | **Details** button on every card: every component reading the machine exposes (chip/ASIC, VR, board, PSU, ambient temps; input/core voltages, current, power; each fan's RPM/%; per-chain chip counts and chip status; frequency, firmware, uptime, reset reason, Wi-Fi RSSI) plus an **All fields** tab listing every other numeric/text field under its API name, with a filter. Read-only, °C/°F and themes respected. |
 
-Tier-2 adapters (everything below Braiins in the table) were built from published API documentation and tested against simulators; reports from real hardware are welcome.
+## Applying a live update (v1.16)
 
-## Features
+1. Settings → **Live Updates** → tick **Allow live updates** (off by default; only works from this PC, not from a phone on the LAN).
+2. Optional but recommended: paste the publisher's public key under **Trusted signing keys** and tick **Only accept packages signed by one of these keys**.
+3. Choose the package `.zip` (up to 9 MB in the browser; bigger packages via an `https://` URL), or paste its URL. Paste the SHA-256 the publisher gave you if you have one.
+4. **Check package** shows the version, the files, the signature status and whether a restart is needed. Nothing changes yet.
+5. **Apply update**. Coin data, plugins and dashboard files work immediately; program-file updates need **Quick restart** (the tuner finishes its step, the state is saved and resumed after about 10 s).
+6. **Roll back** returns to the previous update set; **Remove all updates** returns to the shipped version. If an updated program file stops the app from starting twice in a row, it starts without those files automatically.
 
-- **Autotune** for AxeOS miners: frequency steps by ASIC / VR temperature, voltage by error rate, learned stable-voltage floors, per-machine caps and targets. Off for every machine until you turn it on.
-- **Dashboard**: live cards per machine, fleet summary, 24 h / 7 day / 30 day charts, fleet comparison table, details panel with every reading a miner exposes, light / dark / high-contrast themes, °C or °F, phone access over your LAN (optional PIN, read-only by default).
-- **Problem alerts**: offline, hashrate drop, fallback pool, no shares, pool rejects, overheating and firmware fault flags, each with a plain-English explanation. Pool switches and restarts are recognised and don't raise false alarms.
-- **Block alerts**: "Block Found #height" and "Block Confirmed #height" (confirmed on the coin's own blockchain) with payout address, worker, the winning share's difficulty and the network difficulty. Works for BTC, BCH, BSV, eCash, DigiByte (SHA-256), Fractal, CheetahCoin and more; HeliosPool's block feed is used when you mine there.
-- **Node monitoring** (v1.17, off by default): Bitcoin Core / Knots (sync, height, peers, mempool, disk; alerts when it is down or falling behind), other coins' nodes with the same RPC, LND / Core Lightning (sync, channels), Fulcrum / Electrs (tip vs. your node), and the host's CPU, temperature, memory and disk. Credentials never leave the Miner Hearth computer.
-- **Mining on each node** (v1.18): a node's card shows the ckpool that uses it, found automatically (Docker, read-only, or the usual ckpool folders): connected workers, total hashrate, shares, best share, round progress and blocks found. Or set the pool's log folder on the node.
-- **Block odds and profit**: chance of a block per day / month / year for each coin, power cost, expected earnings, break-even electricity rate, time-of-use schedules.
-- **Saved pools**: keep the pools you use and pick them when switching a machine's pool, with the machine's name filled in as the worker.
-- **Full event log**: a redacted, append-only log of everything that happened, exportable as one zip that is safe to share for troubleshooting.
-- **Live updates** (opt-in): apply a verified update package (SHA-256 manifest, optional Ed25519 signature) without reinstalling; roll back at any time.
-- **Maintenance**: quiet-mode fan schedule, weekly or hung-miner restarts, firmware update notices, backup / restore.
+Publishers: `python tools/make_update.py genkey my-update-key.txt` (prints the public key to share; keep the key file private), then `python tools/make_update.py build <folder> update.zip --version 1.17.1 --min-app 1.17.0 --key my-update-key.txt`. The folder may contain `app/*.py`, `app/nk_adapters/*.py`, `plugins/*.py`, `coins.json`, `ui/*` and `NOTES.md`. Share only the public key.
 
-## Quick start (Windows)
+## Upgrading from Miner Hearth to Swarm Hub (v1.19.0)
 
-1. Download **MinerHearth-v1.18.0-portable.zip** from [Releases](https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard/releases/latest).
-2. Unzip it (right-click → **Extract All…**) to a folder of your own, e.g. `Documents\Miner Hearth`, and run `MinerHearth.exe`. Windows SmartScreen may say "Windows protected your PC" because the program isn't code-signed: click **More info → Run anyway**. No administrator rights are needed. To upgrade, copy the new files over the old folder; `userdata\` is kept.
-3. In the dashboard, click **Scan LAN** (or **Add machine**) to find your miners.
-4. Autotune, webhooks, node monitoring and every feature that changes a miner start **off**: turn on what you want in **Settings**.
+v1.19.0 is the same app under a new name. Your machines, settings, wallet, saved pools, history and logs come with you:
 
-Windows 10 / 11 (64-bit). Your machines, settings and logs live in `userdata\` and are kept when you upgrade. See [INSTALL.txt](INSTALL.txt) and the [user guide](docs/USER_GUIDE.md) for more.
+- **Installer:** run `SwarmHub-Setup-v1.19.0.exe`. It upgrades a Miner Hearth install in place, removes the old `MinerHearth.exe` and its shortcuts and moves the sign-in entry.
+- **Live update from 1.18.0 or newer:** apply `SwarmHub-update-v1.19.0-for-1.18.0.zip` in Settings → Live Updates. The program file keeps its old file name; everything inside says Swarm Hub.
+- **Settings:** on the first start, if `userdata/swarm_hub.json` is missing, Swarm Hub copies `userdata/miner_hearth.json` to it (the old file is kept). Miner Hearth backups restore normally.
+- Coming from an even older name? Those folders are still found and copied once; details in [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Linux, Docker and home servers
 
-A headless web edition serves the same dashboard to any browser:
+v1.17.0 adds a **headless web edition** for Linux: the same dashboard and tuner without the Windows window, opened from any browser. `python3 miner_dashboard.py --headless --host 0.0.0.0` (Python 3.10+, standard library only), a `Dockerfile` (amd64 / arm64, non-root, data in `/data`), `deploy/docker-compose.yml` and a systemd unit. Packages for **Umbrel** (a community app store, [umbrel/README.md](umbrel/README.md)) and **5tratumOS** ([5tratumos/README.md](5tratumos/README.md)). Everything about access, trusted networks and data folders: [deploy/README-LINUX.md](deploy/README-LINUX.md).
 
-```bash
-python3 miner_dashboard.py --headless --host 0.0.0.0 --port 8080       # Python 3.10+, no packages needed
-docker run -d --name miner-hearth --network host -v "$PWD/data:/data" \
-  -e MINER_HEARTH_TRUSTED_NETWORKS=192.168.1.10/32 ghcr.io/miner-hearth/miner-hearth:1.18.0
-```
+---
 
-- [deploy/README-LINUX.md](deploy/README-LINUX.md): options, trusted networks, Docker Compose, systemd.
-- **Umbrel:** App Store → ⋯ → Community App Stores → add `https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard-Umbrel-Store`, then install **Miner Hearth**. Details: [umbrel/README.md](umbrel/README.md) (uses Umbrel's Bitcoin node and Electrs when present).
-- [5tratumos/README.md](5tratumos/README.md): 5tratumOS Custom Store / GLOBAL submission / plain Docker.
-- The image is built for amd64 and arm64 by [.github/workflows/docker.yml](.github/workflows/docker.yml) when you push a `v*` tag.
-
-## Run or build from source
-
-Miner Hearth is pure Python 3 standard library; no packages are needed to run it.
-
-```bat
-git clone https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard.git
-cd Miner-Hearth-ASIC-Dashboard
-python miner_dashboard.py            REM opens the dashboard at http://127.0.0.1:8080
-python miner_dashboard.py --dry-run  REM watch only: never changes a miner
-```
-
-(`run.bat` and `run-dry.bat` do the same.)
-
-**Run the tests**
-
-```bat
-python -m unittest test_autotune test_v113 test_v114 test_v1154 test_v1155 test_v1155_blocks test_v1155_chta test_v116 test_v1161 test_v1162 test_v1163 test_v117
-```
-
-`mock_server.py` simulates miners if you don't want to test against real hardware.
-
-**Build MinerHearth.exe** (Windows, 64-bit Python 3.9+): run `build-exe.bat`. It creates a local `.venv-build`, installs the pinned build tools from `packaging/requirements-build.txt` (PyInstaller, pywebview) and builds with `packaging/MinerHearth.spec`.
-
-**Build the installer**: install [NSIS 3](https://nsis.sourceforge.io/), put `MinerHearth.exe`, `VERSION`, `README.md`, `INSTALL.txt`, `enable-autostart.bat`, `disable-autostart.bat`, `config.json` and `packaging/miner_dashboard.ico` in one folder, then:
-
-```bat
-makensis -DVERSION=1.18.0 -DSTAGE=<that folder> -DOUTFILE=MinerHearth-Setup-v1.18.0.exe packaging\installer.nsi
-```
-
-**Live-update packages**: see `tools/make_update.py` (`genkey`, `build`).
-
-## Privacy
-
-- Nothing is sent anywhere except what you turn on: public block explorers and price feeds for network data, pool block lists, firmware release checks, the nodes you add, and the webhooks you configure.
-- `config.json` ships with `"devices": []`. Your machines, passwords, pools, node credentials and history stay in `userdata` on your computer. Don't share that folder.
-- The event-log export and diagnostics remove pool usernames, wallets, Wi-Fi names, MAC addresses, passwords and tokens, and mask IP addresses.
-
-## Contributing
-
-Bug reports, hardware compatibility reports and pull requests are welcome. Please never include your own wallet addresses, worker names, Wi-Fi names or IP addresses in issues or tests; use the **Export full log** button, which removes them.
-
-## License
-
-[MIT](LICENSE). Donations are appreciated but never required: `bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf`.
+The version history is in [CHANGELOG.md](CHANGELOG.md).

@@ -1,4 +1,4 @@
-"""Miner Hearth v1.13: Compatibility capture & strict PII redaction (stdlib only).
+"""Swarm Hub v1.13: Compatibility capture & strict PII redaction (stdlib only).
 
 Runs read-only probes across all known Tier-1 miner endpoints for a device or
 arbitrary IP, redacts all sensitive/personal data, writes a shareable .zip into
@@ -98,6 +98,12 @@ RE_LOG_LOCAL_HOST = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9_-]{1,32}\.local)\b", r
 
 
 def _is_public_ipv4(ip_str: str) -> bool:
+    try:  # v1.18.1.1: Swarm Hub's own four-number version (e.g. 1.18.1.1) is not an IP address
+        import nk_faults
+        if ip_str in nk_faults.app_versions():
+            return False
+    except Exception:  # noqa: BLE001
+        pass
     try:
         addr = ipaddress.IPv4Address(ip_str)
     except ValueError:

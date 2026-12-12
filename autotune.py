@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Miner Hearth: automatic ASIC frequency/voltage tuner
+"""Swarm Hub: automatic ASIC frequency/voltage tuner
 for AxeOS miners (Bitaxe-class, NerdQAxe/NerdOCTAxe), plus CGMiner monitoring and
 optional Braiins OS+ power-target management for Antminer S19.
 
 Polls AxeOS / NerdOS (ESP-Miner and the NerdQAxe fork) over the LAN:
-- Frequency steps up/down from ASIC and VR temperatures (Gamma up to 850 MHz; NerdOCTAxe normal max 800 MHz unless opted in).
-- Gamma core voltage is driven by rolling HW error rate (1150-1250 mV).
+- Frequency steps up/down from ASIC and VR temperatures (Gamma default cap 850 MHz, manual up to 1000 MHz; NerdOCTAxe
+  normal max 800 MHz unless opted in).
+- Gamma core voltage is driven by rolling HW error rate (default 1150-1250 mV, manual max 1300 mV).
 - NerdOCTAxe is frequency-only (core voltage is never written).
 - Antminer S19 Pro is monitor-only via CGMiner TCP port 4028.
 
@@ -28,7 +29,10 @@ import re
 import shutil
 import signal
 import socket
-import struct
+try:  # v1.18.1.1: in a try block so the v1.18.1 updater's import check (which can't see `struct` inside the Windows exe) skips it
+    import struct
+except ImportError:  # pragma: no cover - struct is part of every Python
+    raise
 import sys
 import threading
 import time
@@ -97,13 +101,15 @@ def _version_tuple(v: str) -> tuple:
     for part in str(v).strip().split("."):
         digits = "".join(ch for ch in part if ch.isdigit())
         out.append(int(digits) if digits else 0)
+    while len(out) < 4:  # v1.18.1.1: test builds have a fourth number (1.18.1 == 1.18.1.0 < 1.18.1.1 < 1.19.0)
+        out.append(0)
     return tuple(out)
 
 
-APP_NAME = "Miner Hearth"
+APP_NAME = "Swarm Hub"
 # The version of this program code. A live update replaces the code but not the VERSION file shipped with the
 # install, so the running version is the newer of the two; SHIPPED_VERSION is what the installed build says.
-PROGRAM_VERSION = "1.18.0"
+PROGRAM_VERSION = "1.19.0"
 SHIPPED_VERSION = _load_app_version()
 APP_VERSION = max(SHIPPED_VERSION, PROGRAM_VERSION, key=_version_tuple)
 
@@ -111,14 +117,21 @@ APP_VERSION = max(SHIPPED_VERSION, PROGRAM_VERSION, key=_version_tuple)
 # (Stock AxeOS BM1370 dropdowns stop at 625 MHz; 850 is an overclock, unlocked
 # in the API with overclockEnabled=1. NerdOCTAXE-γ firmware lists 525–800 and
 # marks 850 as the absolute manual max.)
-GAMMA_FREQUENCY_OPTIONS = list(range(400, 851, 25))
-NERDOCTAXE_FREQUENCY_OPTIONS = list(range(525, 851, 25))
+# v1.18.1.4: the grids reach the new manual maximum (1000 MHz). Lists saved by older versions that end at 850 are
+# widened on load (_widen_legacy_grid), so a raised Max Freq can actually be reached.
+GAMMA_FREQUENCY_OPTIONS = list(range(400, 1001, 25))
+NERDOCTAXE_FREQUENCY_OPTIONS = list(range(525, 1001, 25))
+_LEGACY_GRIDS = (list(range(400, 851, 25)), list(range(525, 851, 25)))
 
 # Axe autotune defaults (v1.7):
 # - 850 MHz cap, 1150-1250 mV core voltage, 1210 mV emergency reset
 # - ASIC emergency 62.5C, VR emergency 65C, 50 MHz emergency drop
 # - Error target 0%, 0.5-1.0% acceptable, >1.0% out of tolerance
-HARD_MAX_FREQ_MHZ = 850.0
+# v1.18.1.4: manual maximums raised to 1000 MHz / 1300 mV (defaults stay 850 MHz / 1250 mV). Anything above the
+# machine's stock settings or above the old safe range (850 MHz / 1250 mV) shows a clear warning.
+HARD_MAX_FREQ_MHZ = 1000.0
+SAFE_MAX_FREQ_MHZ = 850
+SAFE_MAX_VOLTAGE_MV = 1250
 NERD_NORMAL_MAX_FREQ_MHZ = 800.0
 USERDATA_SCHEMA = 3
 DEFAULT_EMERGENCY_LOCKOUT_SEC = 10800.0
@@ -126,7 +139,7 @@ THERMAL_STEP_DOWN_SETTLE_SEC = 30.0
 SEVERE_ERROR_PCT_FLOOR = 4.0
 SEVERE_ERROR_VOLTAGE_COOLDOWN_SEC = 60.0
 MIN_VOLTAGE_DROP_UPTIME_SEC = 90.0
-HARD_MAX_VOLTAGE_MV = 1250
+HARD_MAX_VOLTAGE_MV = 1300
 HARD_MIN_VOLTAGE_MV = 1000
 DEFAULT_MAX_FREQ_MHZ = 850
 DEFAULT_VOLTAGE_START_MV = 1210
@@ -144,6 +157,48 @@ DEFAULT_ERROR_LOW_PCT = 0.5
 DEFAULT_ERROR_HIGH_PCT = 1.0
 DEFAULT_ERROR_WINDOW_POLLS = 5
 DEFAULT_LOW_ERROR_POLLS = 5
+
+# v1.18.1.4: stock (factory) frequency / core voltage per tunable machine type, for the "above stock" warning.
+STOCK_LIMITS: dict[str, dict[str, Any]] = {
+    "gamma": {"label": "Bitaxe Gamma", "freq": 525, "mv": 1150},
+    "nerdoctaxe": {"label": "NerdOCTAxe", "freq": 525, "mv": 1150},
+    "axeos-generic": {"label": "AxeOS machine", "freq": None, "mv": None},
+}
+
+
+def target_warnings(dtype: str, max_freq: Any, max_mv: Any) -> list[dict[str, str]]:
+    """Warnings for a Max Freq / Max Voltage pair: above the machine's stock settings, or above the safe range.
+    Each item: {"level": "warn" | "danger", "text": ...}. Empty list = nothing to say."""
+    out: list[dict[str, str]] = []
+    try:
+        f = float(max_freq) if max_freq not in (None, "") else None
+    except (TypeError, ValueError):
+        f = None
+    try:
+        v = float(max_mv) if max_mv not in (None, "") else None
+    except (TypeError, ValueError):
+        v = None
+    stock = STOCK_LIMITS.get(str(dtype or ""), {})
+    if f is not None and f > SAFE_MAX_FREQ_MHZ:
+        out.append({"level": "danger", "text": f"Max Freq {f:.0f} MHz is above the safe range ({SAFE_MAX_FREQ_MHZ} MHz): much more heat and power, "
+                                               "risk of damage. Only with strong cooling, and watch the temperatures."})
+    elif f is not None and stock.get("freq") and f > float(stock["freq"]):
+        out.append({"level": "warn", "text": f"Max Freq {f:.0f} MHz is above the {stock['label']} stock {stock['freq']} MHz (overclock)."})
+    if v is not None and v > SAFE_MAX_VOLTAGE_MV:
+        out.append({"level": "danger", "text": f"Max Voltage {v:.0f} mV is above the safe range ({SAFE_MAX_VOLTAGE_MV} mV): the voltage regulator "
+                                               "and chips run much hotter, risk of damage."})
+    elif v is not None and stock.get("mv") and v > float(stock["mv"]):
+        out.append({"level": "warn", "text": f"Max Voltage {v:.0f} mV is above the {stock['label']} stock {stock['mv']} mV."})
+    return out
+
+
+def _widen_legacy_grid(opts: list[float]) -> list[float]:
+    """A frequency list saved by v1.18.1.3 or older that is exactly the old default grid gets the new top steps."""
+    ints = [int(round(float(x))) for x in opts]
+    for old in _LEGACY_GRIDS:
+        if ints == old:
+            return [float(x) for x in range(old[0], int(HARD_MAX_FREQ_MHZ) + 1, 25)]
+    return [float(x) for x in opts]
 
 GLOBAL_TUNER_KEYS = (
     "max_freq",
@@ -172,6 +227,7 @@ DISPLAY_FIELD_DEFS: list[dict[str, str]] = [
     {"key": "power_efficiency", "label": "Power (W) & Efficiency (J/TH)", "group": "Miner Metrics"},
     {"key": "error_rate", "label": "HW Error Rate & Poll Window", "group": "Miner Metrics"},
     {"key": "last_share", "label": "Last Share (Difficulty & Time Ago)", "group": "Shares & Network"},
+    {"key": "session_time", "label": "Session Time (uptime since the miner started)", "group": "Shares & Network"},
     {"key": "shares_best_diff", "label": "Shares & Best Difficulty", "group": "Shares & Network"},
     {"key": "wifi_system", "label": "WiFi RSSI, Ping, Uptime & Block Height", "group": "Shares & Network"},
     {"key": "asic_domains", "label": "ASIC Hashrate Domains", "group": "Shares & Network"},
@@ -182,27 +238,48 @@ DISPLAY_FIELD_DEFS: list[dict[str, str]] = [
     {"key": "s19_boards", "label": "S19 Hashboard Table", "group": "S19 Specific"},
     {"key": "s19_tuner", "label": "S19 Braiins OS+ Power-Target & Tuner", "group": "S19 Specific"},
     {"key": "action_log", "label": "Card Last Action Footer", "group": "Panels & Controls"},
-    {"key": "network_stats", "label": "Network Stats in Header (height, difficulty, adjustment)", "group": "Miner Hearth"},
-    {"key": "profit", "label": "Power Cost & Estimated Earnings", "group": "Miner Hearth"},
-    {"key": "block_odds", "label": "Block Odds & Expected Time to Block", "group": "Miner Hearth"},
-    {"key": "firmware_badge", "label": "Firmware Update Badges", "group": "Miner Hearth"},
-    {"key": "long_history", "label": "24h / 7d / 30d History Charts & CSV Export", "group": "Miner Hearth"},
-    {"key": "tuning_log", "label": "Tuning Change Timeline", "group": "Miner Hearth"},
-    {"key": "coin_odds", "label": "Block Odds per Coin (BTC, BCH, BSV, XEC, DGB, FB)", "group": "Miner Hearth v1.9"},
-    {"key": "session_best", "label": "Session Best Share (since restart) & All-Time Best", "group": "Miner Hearth v1.9"},
-    {"key": "pool_health", "label": "Pool Health (rejected / stale, latency, ping loss)", "group": "Miner Hearth v1.9"},
-    {"key": "ambient_temp", "label": "Ambient / Intake Temperature", "group": "Miner Hearth v1.9"},
-    {"key": "chip_health", "label": "Chip Health (best stable freq / voltage, wear)", "group": "Miner Hearth v1.9"},
-    {"key": "fleet_compare", "label": "Fleet Comparison Table", "group": "Miner Hearth v1.9"},
-    {"key": "pool_compare", "label": "Multi-Pool Comparison", "group": "Miner Hearth v1.9"},
-    {"key": "faults", "label": "Fault Badge, Explainer & Clear/Reset Button", "group": "Miner Hearth v1.10"},
-    {"key": "details_button", "label": "Details Button (all component readings)", "group": "Miner Hearth v1.10"},
-    {"key": "fault_history", "label": "Fault History Timeline", "group": "Miner Hearth v1.10"},
+    {"key": "card_profit", "label": "Power Cost & Est. Earned on the cards", "group": "Panels & Controls"},
+    {"key": "card_block_odds", "label": "Block Odds, Expected Time & Coin Badge on the cards", "group": "Panels & Controls"},
+    {"key": "network_stats", "label": "Network Stats in Header (height, difficulty, adjustment)", "group": "Swarm Hub"},
+    {"key": "profit", "label": "Power Cost & Estimated Earnings", "group": "Swarm Hub"},
+    {"key": "block_odds", "label": "Block Odds & Expected Time to Block", "group": "Swarm Hub"},
+    {"key": "firmware_badge", "label": "Firmware Update Badges", "group": "Swarm Hub"},
+    {"key": "long_history", "label": "24h / 7d / 30d History Charts & CSV Export", "group": "Swarm Hub"},
+    {"key": "tuning_log", "label": "Tuning Change Timeline", "group": "Swarm Hub"},
+    {"key": "coin_odds", "label": "Block Odds per Coin (BTC, BCH, BSV, XEC, DGB, FB)", "group": "Swarm Hub v1.9"},
+    {"key": "session_best", "label": "Session Best Share (since restart) & All-Time Best", "group": "Swarm Hub v1.9"},
+    {"key": "pool_health", "label": "Pool Health (rejected / stale, latency, ping loss)", "group": "Swarm Hub v1.9"},
+    {"key": "ambient_temp", "label": "Ambient / Intake Temperature", "group": "Swarm Hub v1.9"},
+    {"key": "chip_health", "label": "Chip Health (best stable freq / voltage, wear)", "group": "Swarm Hub v1.9"},
+    {"key": "fleet_compare", "label": "Fleet Comparison Table", "group": "Swarm Hub v1.9"},
+    {"key": "pool_compare", "label": "Multi-Pool Comparison", "group": "Swarm Hub v1.9"},
+    {"key": "faults", "label": "Fault Badge, Explainer & Clear/Reset Button", "group": "Swarm Hub v1.10"},
+    {"key": "details_button", "label": "Details Button (all component readings)", "group": "Swarm Hub v1.10"},
+    {"key": "troubleshoot_button", "label": "Troubleshoot Button (guided steps and board test points)", "group": "Swarm Hub v1.18.1.9"},
+    {"key": "fault_history", "label": "Fault History Timeline", "group": "Swarm Hub v1.10"},
 ]
 
 
+# v1.19.0: minimal machine cards. Only these card data fields are on by default (hashrate, best difficulty session /
+# all-time, every temperature, last share, session time, power, efficiency, number of shares), plus the card's
+# fault badge (a safety warning) and its Details / Troubleshoot buttons (controls, not data). Every other card field is
+# off by default and can be turned on in Edit layout or Settings -> Visible Data Fields. Dashboard panels are not
+# card fields and stay on.
+CARD_DEFAULT_ON = frozenset({
+    "hashrate", "session_best", "shares_best_diff", "asic_temp", "vr_temp", "ambient_temp", "last_share",
+    "session_time", "power_efficiency", "faults", "details_button", "troubleshoot_button",
+})
+CARD_DEFAULT_OFF = frozenset({
+    "fans", "frequency", "core_voltage", "error_rate", "wifi_system", "asic_domains", "sparklines", "voltage_reason",
+    "manual_control", "pool_info", "s19_boards", "s19_tuner", "action_log", "card_profit", "card_block_odds",
+    "pool_health", "chip_health", "firmware_badge",
+})
+for _d in DISPLAY_FIELD_DEFS:
+    _d["default"] = _d["key"] not in CARD_DEFAULT_OFF  # type: ignore[assignment]
+
+
 def default_display_fields() -> dict[str, bool]:
-    return {item["key"]: True for item in DISPLAY_FIELD_DEFS}
+    return {item["key"]: bool(item.get("default", True)) for item in DISPLAY_FIELD_DEFS}
 
 
 def default_global_tuner() -> dict[str, Any]:
@@ -224,6 +301,11 @@ def default_global_tuner() -> dict[str, Any]:
 
 def normalize_display_fields(raw: Any) -> dict[str, bool]:
     out = default_display_fields()
+    if isinstance(raw, dict) and raw:
+        # v1.19.0 upgrade: the card-only switches split from the panel ones keep what a saved setup showed before
+        for new, old in (("card_profit", "profit"), ("card_block_odds", "block_odds"), ("session_time", "wifi_system")):
+            if new not in raw and old in raw:
+                out[new] = bool(raw[old])
     if isinstance(raw, dict):
         for k in out:
             if k in raw:
@@ -450,7 +532,7 @@ def build_device_config(entry: dict[str, Any], defaults: Optional[dict[str, Any]
         default_vr_target, default_vr_max = DEFAULT_VR_TARGET_C, DEFAULT_VR_MAX_C
         default_vctrl = True
         default_vr_relief = False
-        default_max_v = HARD_MAX_VOLTAGE_MV
+        default_max_v = DEFAULT_MAX_VOLTAGE_MV
     elif dtype in {"nerdoctaxe", "axeos-generic"}:
         default_opts = list(NERDOCTAXE_FREQUENCY_OPTIONS if dtype == "nerdoctaxe" else GAMMA_FREQUENCY_OPTIONS)
         default_min, default_max = (525, int(NERD_NORMAL_MAX_FREQ_MHZ)) if dtype == "nerdoctaxe" else (400, DEFAULT_MAX_FREQ_MHZ)
@@ -458,7 +540,7 @@ def build_device_config(entry: dict[str, Any], defaults: Optional[dict[str, Any]
         default_vr_target, default_vr_max = DEFAULT_VR_TARGET_C, DEFAULT_VR_MAX_C
         default_vctrl = False
         default_vr_relief = True
-        default_max_v = HARD_MAX_VOLTAGE_MV
+        default_max_v = DEFAULT_MAX_VOLTAGE_MV
     else:
         # Antminer S19 Pro (monitor-only unless optional Braiins OS+ power-target is enabled)
         default_opts = []
@@ -467,13 +549,13 @@ def build_device_config(entry: dict[str, Any], defaults: Optional[dict[str, Any]
         default_vr_target, default_vr_max = 0.0, 0.0
         default_vctrl = False
         default_vr_relief = False
-        default_max_v = HARD_MAX_VOLTAGE_MV
+        default_max_v = DEFAULT_MAX_VOLTAGE_MV
 
     if dtype == "antminer":
         options: list[float] = []
     else:
         opts = entry.get("frequency_options", dfl.get("frequency_options", default_opts))
-        options = [float(x) for x in opts] if opts else list(default_opts)
+        options = _widen_legacy_grid(opts) if opts else [float(x) for x in default_opts]
 
     raw_overrides = entry.get("overrides")
     overrides: dict[str, Any] = {}
@@ -520,6 +602,9 @@ def build_device_config(entry: dict[str, Any], defaults: Optional[dict[str, Any]
     vctrl = _as_bool(pick("voltage_control", default_vctrl), default_vctrl) if dtype in {"gamma", "axeos-generic"} else False
     vr_relief = _as_bool(pick("vr_voltage_relief", default_vr_relief), default_vr_relief) if (dtype in {"nerdoctaxe", "axeos-generic"} and not vctrl) else False
     max_v = min(HARD_MAX_VOLTAGE_MV, _as_int(pick("max_voltage_mv", default_max_v), default_max_v))
+    if "couple_voltage" in entry or "voltage_anchor_mv" in entry:
+        # v1.18.1.4: a pre-v1.7 config never gets the new above-safe voltages by accident; they are set by hand only
+        max_v = min(max_v, SAFE_MAX_VOLTAGE_MV)
     min_v = max(HARD_MIN_VOLTAGE_MV, min(max_v, _as_int(pick("min_voltage_mv", DEFAULT_VOLTAGE_FLOOR_MV), DEFAULT_VOLTAGE_FLOOR_MV)))
     emerg_v = max(min_v, min(max_v, _as_int(pick("emergency_voltage_mv", DEFAULT_EMERGENCY_VOLTAGE_MV), DEFAULT_EMERGENCY_VOLTAGE_MV)))
 
@@ -1281,7 +1366,7 @@ def http_request_ex(
     if retries is None:
         retries = 1 if method == "GET" else 0
     hdrs = {
-        "User-Agent": f"MinerHearth/{APP_VERSION}",
+        "User-Agent": f"SwarmHub/{APP_VERSION}",
         "Accept": "application/json, text/plain;q=0.8, */*;q=0.1",
         "Accept-Encoding": "identity",
         "Connection": "close",
@@ -1392,6 +1477,8 @@ class Reading:
     hashrate_avg: Optional[float] = None
     power: Optional[float] = None
     power_limit_w: Optional[float] = None
+    scaled_power_limit_w: Optional[float] = None  # v1.18.1.2: Braiins Dynamic Power Scaling's current (lower) limit
+    dps_state: str = ""  # v1.18.1.3: TUNERSTATUS DynamicPowerScaling as reported ("Disabled", ...)
     input_voltage: Optional[float] = None
     input_current: Optional[float] = None
     core_voltage: Optional[float] = None
@@ -2962,6 +3049,92 @@ def decide(
     )
 
 
+def effective_power_limit_w(reading: Any) -> Optional[float]:
+    """v1.18.1.2: the power limit the miner is really holding: Braiins' PowerLimit, or Dynamic Power Scaling's
+    lower ScaledPowerLimit while it scales the miner down."""
+    pl = getattr(reading, "power_limit_w", None)
+    sc = getattr(reading, "scaled_power_limit_w", None)
+    if sc and sc > 0 and (not pl or sc < pl):
+        return float(sc)
+    return float(pl) if pl else None
+
+
+BOS_CAP_POLLS = 3  # polls the miner must stay below the requested target before Swarm Hub stops nudging up
+
+
+BOS_RAMP_GRACE_SEC = 180.0  # v1.18.1.3: after each of our power-target changes Braiins needs time to ramp/re-tune
+BOS_TOU_EXIT_GRACE_SEC = 600.0  # v1.18.1.3: after a time-of-use window ends (big step back up)
+
+
+def bos_cap_note_text(state: Any, reading: Any) -> str:
+    req = int(state.bos_last_target_w or 0)
+    why = str(getattr(state, "bos_reason_text", "") or "")
+    if why and getattr(state, "bos_reason_kind", "") not in ("", "none", "adopted"):
+        return f"Miner is holding {state.bos_cap_w} W (Swarm Hub asked for {req} W). {why} Not nudging the power target up while it holds."
+    dps = getattr(reading, "scaled_power_limit_w", None)
+    who = "Braiins Dynamic Power Scaling" if dps and dps < (getattr(reading, "power_limit_w", None) or 1e9) else "Braiins Dynamic Power Scaling or cooling settings"
+    return (f"Miner is holding {state.bos_cap_w} W (Swarm Hub asked for {req} W); "
+            f"{who} may be capping it. Not nudging the power target up while it holds.")
+
+
+def bos_reset_cap(state: Any) -> None:
+    state.bos_short_polls = 0
+    state.bos_cap_w = None
+    state.bos_cap_note = ""
+
+
+def bos_cap_check(state: Any, reading: Any, polls: int = BOS_CAP_POLLS, now: Optional[float] = None) -> tuple[Optional[str], str]:
+    """v1.18.1.2: compare the miner's actual power limit with what Swarm Hub asked for.
+
+    Returns (event, text): event "capped" the first poll the miner has held a lower limit for `polls` polls in a
+    row, "released" when it follows the request again, else None. Updates state.bos_short_polls / bos_cap_w /
+    bos_cap_note. The step interval and every other setting are left alone.
+
+    v1.18.1.3: no cap is flagged while the ramp grace after our own change runs (state.bos_grace_until) or while
+    Braiins says its tuner is still tuning/testing a profile: a ramp is not a cap."""
+    eff = effective_power_limit_w(reading)
+    req = state.bos_last_target_w
+    if not req or not eff:
+        return None, ""
+    tol = max(25.0, 0.02 * float(req))
+    if eff < float(req) - tol:
+        grace = float(getattr(state, "bos_grace_until", 0.0) or 0.0)
+        import braiins_api as _ba
+        recent = now is None or now - float(getattr(state, "bos_last_change_ts", 0.0) or 0.0) < 1800.0
+        if (now is not None and now < grace) or (recent and _ba.chains_tuning(getattr(reading, "tuner_chain_statuses", None))):
+            was = state.bos_cap_w is not None
+            bos_reset_cap(state)
+            return ("released" if was else None), ("Braiins is still ramping/tuning to the new target (not a cap)" if was else "")
+        state.bos_short_polls = int(state.bos_short_polls) + 1
+        if state.bos_short_polls >= polls:
+            first = state.bos_cap_w is None
+            state.bos_cap_w = int(round(eff))
+            state.bos_cap_note = bos_cap_note_text(state, reading)
+            return ("capped" if first else None), state.bos_cap_note
+        return None, ""
+    released = state.bos_cap_w is not None
+    state.bos_short_polls = 0
+    state.bos_cap_w = None
+    state.bos_cap_note = ""
+    return ("released" if released else None), (f"Miner follows the power target again ({int(eff)} W)" if released else "")
+
+
+def bos_tou_exit(state: Any, cfg: Any, reading: Any, now: float) -> int:
+    """v1.18.1.3: a time-of-use window just ended. Returns the target to restore in one step: the target from
+    before the window (or the configured maximum when that isn't known, e.g. after a Swarm Hub restart inside
+    the window), clamped to the configured range. Resets the cap counters and starts the ramp grace."""
+    state.bos_tou_active = False
+    pre = state.bos_pre_tou_w
+    state.bos_pre_tou_w = None
+    lo, hi = int(cfg.bos_min_watts), int(cfg.bos_max_watts)
+    tgt = int(pre) if pre else hi
+    tgt = max(lo, min(hi, tgt))
+    bos_reset_cap(state)
+    state.bos_reason_kind, state.bos_reason_text = "", ""
+    state.bos_grace_until = now + BOS_TOU_EXIT_GRACE_SEC
+    return tgt
+
+
 def decide_bos_power(
     reading: Reading,
     cfg: DeviceConfig,
@@ -3399,6 +3572,18 @@ def parse_antminer_readings(
             tuner_item = tlist[0]
     tuner_mode = str(tuner_item.get("TunerMode") or "")
     power_limit_w = _num(tuner_item, "PowerLimit")
+    # v1.18.1.2: Dynamic Power Scaling can hold the miner below PowerLimit (ScaledPowerLimit)
+    _dps = tuner_item.get("DynamicPowerScaling")
+    # v1.18.1.3: Braiins usually reports DynamicPowerScaling as a STRING ("Disabled", ...). A DPS dict's
+    # "PowerLimit" is its configuration (e.g. the minimum), not the miner's live limit, so it is no longer read
+    # as a cap; ScaledPowerLimit only counts while DPS is not reported as disabled.
+    if isinstance(_dps, dict):
+        dps_state = str(_dps.get("State") or _dps.get("Status") or ("Enabled" if _dps.get("Enabled") else ("Disabled" if _dps.get("Enabled") is False else "")))
+    else:
+        dps_state = str(_dps or "")
+    scaled_power_limit_w = _num(tuner_item, "ScaledPowerLimit") or (_num(_dps, "ScaledPowerLimit", "CurrentPowerLimit") if isinstance(_dps, dict) else None)
+    if dps_state.strip().lower() in ("disabled", "off", "false"):
+        scaled_power_limit_w = None
     tuner_chains_raw = tuner_item.get("TunerChainStatus")
     tuner_chain_statuses: list[dict[str, Any]] = []
     chain_status_by_idx: dict[int, str] = {}
@@ -3415,6 +3600,8 @@ def parse_antminer_readings(
                     "id": cid,
                     "status": st_str,
                     "power_limit_w": _num(ch, "PowerLimitWatt", "PowerLimit"),
+                    "tuner_running": ch.get("TunerRunning") if isinstance(ch.get("TunerRunning"), bool) else None,
+                    "profile_created": ch.get("LoadedProfileCreatedOn"),
                 }
             )
             chain_status_by_idx[cid] = st_str
@@ -3609,6 +3796,8 @@ def parse_antminer_readings(
         hashrate_avg=hashrate_avg,
         power=power,
         power_limit_w=power_limit_w,
+        scaled_power_limit_w=scaled_power_limit_w,
+        dps_state=dps_state,
         core_voltage=None,
         core_voltage_actual=None,
         version=version,
@@ -4310,7 +4499,7 @@ def apply_manual_voltage(cfg: DeviceConfig, new_mv: int, dry_run: bool) -> tuple
     """Explicit manual coreVoltage change while autotune is OFF.
 
     Allowed for Gammas AND NerdOCTAxe/axeos-generic, always clamped to
-    [min_voltage_mv, 1250]. Returns (result_str, clamped_mv, warning_note).
+    [min_voltage_mv, max_voltage_mv] (at most 1300 mV). Returns (result_str, clamped_mv, warning_note).
     Autotune's apply_voltage() still refuses NerdOCTAxe/axeos-generic.
     """
     if not is_tunable(cfg):
@@ -4324,7 +4513,7 @@ def apply_manual_voltage(cfg: DeviceConfig, new_mv: int, dry_run: bool) -> tuple
         warnings.append(f"clamped requested {req_mv} mV to {mv} mV (bounds {floor_mv}-{cap_mv} mV)")
     if cfg.type in {"nerdoctaxe", "axeos-generic"}:
         warnings.append(
-            "Manual core voltage applied on NerdOCTAxe (capped at 1250 mV); "
+            f"Manual core voltage applied on NerdOCTAxe (capped at {cap_mv} mV); "
             "automatic tuning remains frequency-only."
         )
     warn = "; ".join(warnings)
@@ -4699,6 +4888,18 @@ class DeviceState:
     bos_last_reason: str = ""
     bos_last_action_at: str = ""
     bos_last_target_w: Optional[int] = None
+    # v1.18.1.2: the miner holds a lower power limit than requested (Dynamic Power Scaling / cooling caps)
+    bos_short_polls: int = 0
+    bos_cap_w: Optional[int] = None
+    bos_cap_note: str = ""
+    # v1.18.1.3: ramp grace after our own power-target changes, TOU-exit tracking and Braiins' own reason
+    bos_grace_until: float = 0.0
+    bos_tou_active: bool = False
+    bos_pre_tou_w: Optional[int] = None
+    bos_status: Optional[dict] = None
+    bos_status_ts: float = 0.0
+    bos_reason_kind: str = ""
+    bos_reason_text: str = ""
     quiet_fan_pct: Optional[int] = None
     quiet_suspended_until: float = 0.0
     tou_pre_cap_freq: Optional[float] = None
@@ -5193,7 +5394,7 @@ class Tuner:
                             st.bad_voltage_by_freq[str(int(round(float(fk))))] = int(round(float(vv)))
                         except (TypeError, ValueError):
                             continue
-        # Miner Hearth v1.8 feature hub (alerts, block watch, schedules, tuning log...).
+        # Swarm Hub v1.8 feature hub (alerts, block watch, schedules, tuning log...).
         # Attached by miner_hearth.attach_feature_hub(); None keeps the classic engine.
         self.hub: Any = None
         self._publish_static()
@@ -5283,6 +5484,7 @@ class Tuner:
             "overrides": dict(dev.overrides),
             "overclock_opt_in": bool(dev.overclock_opt_in),
             "model_normal_max_freq": NERD_NORMAL_MAX_FREQ_MHZ if dev.type == "nerdoctaxe" else HARD_MAX_FREQ_MHZ,
+            "target_warnings": target_warnings(dev.type, dev.max_freq, dev.max_voltage_mv) if is_tunable(dev) else [],
             "manual_frequency_mhz": dev.manual_frequency_mhz,
             "manual_voltage_mv": dev.manual_voltage_mv,
             "bos_power_mgmt": bool(dev.bos_power_mgmt),
@@ -5412,6 +5614,7 @@ class Tuner:
             "overrides": dict(dev.overrides),
             "overclock_opt_in": bool(dev.overclock_opt_in),
             "model_normal_max_freq": NERD_NORMAL_MAX_FREQ_MHZ if dev.type == "nerdoctaxe" else HARD_MAX_FREQ_MHZ,
+            "target_warnings": target_warnings(dev.type, dev.max_freq, dev.max_voltage_mv) if is_tunable(dev) else [],
         }
 
     def update_device_overrides(self, name: str, spec: dict[str, Any]) -> tuple[bool, str, dict[str, Any]]:
@@ -5853,7 +6056,7 @@ class Tuner:
             return True, "", persisted
 
     def restore_devices(self, entries: Any, enabled_map: Optional[dict[str, Any]] = None) -> tuple[bool, str, int]:
-        """Replace the device list from a settings backup (Miner Hearth v1.8).
+        """Replace the device list from a settings backup (Swarm Hub v1.8).
 
         Secrets missing from a password-less backup (Braiins password, OTP) are
         kept from the currently configured device with the same name.
@@ -6157,7 +6360,7 @@ class Tuner:
 
         restart = bool(spec.get("restart", True))
         if not self._dry_run():
-            self._note_transition(name, "nk_pool_change", "pool settings saved from the Miner Hearth dashboard" + (" (restarting)" if restart else ""))
+            self._note_transition(name, "nk_pool_change", "pool settings saved from the Swarm Hub dashboard" + (" (restarting)" if restart else ""))
         try:
             res = apply_pool_settings(
                 cfg,
@@ -6313,7 +6516,8 @@ class Tuner:
                 "hashrate_avg_ghs": reading.hashrate_avg,
                 "expected_hashrate_ghs": reading.expected_hashrate,
                 "power_w": reading.power,
-                "power_limit_w": reading.power_limit_w,
+                "power_limit_w": effective_power_limit_w(reading),
+                "power_limit_set_w": reading.power_limit_w,
                 "j_per_th": compute_j_per_th(reading.power, reading.hashrate),
                 "input_voltage": reading.input_voltage,
                 "input_current": reading.input_current,
@@ -6390,6 +6594,16 @@ class Tuner:
                 "bos_last_action": state.bos_last_action,
                 "bos_last_reason": state.bos_last_reason,
                 "bos_last_action_at": state.bos_last_action_at,
+                "bos_requested_w": state.bos_last_target_w,
+                "bos_holding_w": state.bos_cap_w,
+                "bos_cap_note": state.bos_cap_note,
+                "bos_reason_kind": state.bos_reason_kind,
+                "bos_reason_text": state.bos_reason_text,
+                "bos_ramping_sec": max(0, int(round(float(state.bos_grace_until or 0.0) - self.clock()))) if state.bos_grace_until else 0,
+                "bos_tou_active": bool(state.bos_tou_active),
+                "bos_braiins": ({k: (state.bos_status or {}).get(k) for k in ("tuner_state", "current_target_w", "config_target_w", "max_w", "min_w", "highest_c", "highest_location", "cooling", "dps")}
+                                if (state.bos_status or {}).get("ok") else None),
+                "restart": self.restart_capability(cfg.name), "web_url": self.web_url(cfg.name),
                 "voltage_reason": decision.voltage_reason or state.last_voltage_reason,
                 "last_action": decision.action,
                 "last_action_at": state.last_action_at,
@@ -6402,6 +6616,7 @@ class Tuner:
                 "max_freq": cfg.max_freq,
                 "overclock_opt_in": bool(cfg.overclock_opt_in),
                 "model_normal_max_freq": NERD_NORMAL_MAX_FREQ_MHZ if cfg.type == "nerdoctaxe" else HARD_MAX_FREQ_MHZ,
+                "target_warnings": target_warnings(cfg.type, cfg.max_freq, cfg.max_voltage_mv) if is_tunable(cfg) else [],
                 "last_stable_freq": state.last_stable_freq,
                 "rollback_freq": state.rollback_freq,
                 "emergency_lockout_remaining_sec": max(0.0, state.emergency_lockout_until - self.clock()) if state.emergency_lockout_until > self.clock() else 0.0,
@@ -6549,7 +6764,20 @@ class Tuner:
                 return decision
         reading = getattr(state, "_nk_reading", None)
         if self.hub is not None and reading is not None:
+            before = (reading.best_session_diff, reading.best_session_diff_display)
             self.hub.on_poll(state.cfg, reading, self.clock(), state=state)
+            after = (reading.best_session_diff, reading.best_session_diff_display)
+            # The feature hub may correct the session best (Braiins/CGMiner: the
+            # active pool's Best Share). The device card was published before the
+            # hub ran, so push the corrected value to the card as well.
+            if after != before and self.shared is not None:
+                try:
+                    self.shared.update_device(state.cfg.name, {
+                        "best_session_diff": after[0],
+                        "best_session_diff_display": after[1],
+                    })
+                except Exception:
+                    pass
         return decision
 
     @staticmethod
@@ -6581,6 +6809,35 @@ class Tuner:
         except Exception:
             LOG.exception("%s: TOU schedule lookup failed", cfg.name)
             return None
+
+    def _bos_explain(self, state: "DeviceState", cfg: DeviceConfig, reading: Reading, now: float, force: bool = False) -> None:
+        """v1.18.1.3: ask Braiins (read-only gRPC) why the power is below our request and keep a plain-words reason.
+        Refreshed at most every 5 minutes. When Braiins' saved target was changed on the miner itself, Swarm Hub
+        adopts it instead of reporting a cap that is really a stale request."""
+        import braiins_api as _ba
+        if force or state.bos_status is None or now - float(state.bos_status_ts or 0.0) >= 300.0:
+            state.bos_status_ts = now
+            try:
+                state.bos_status = _ba.get_power_status(cfg.ip, username=cfg.bos_username, password=cfg.bos_password,
+                                                        grpc_port=cfg.bos_grpc_port, timeout=min(float(cfg.timeout_sec), 5.0))
+            except Exception as exc:  # old firmware / gRPC closed: fall back to what TUNERSTATUS says
+                LOG.debug("%s: Braiins power status unavailable: %s", cfg.name, exc)
+                state.bos_status = {"ok": False}
+        st = state.bos_status or {}
+        req = state.bos_last_target_w
+        saved = st.get("config_target_w")
+        if (st.get("ok") and saved and req and not self._dry_run() and now - float(state.bos_last_change_ts or 0.0) >= BOS_RAMP_GRACE_SEC
+                and abs(float(saved) - float(req)) > max(25.0, 0.02 * float(req))):
+            state.bos_last_target_w = int(saved)
+            bos_reset_cap(state)
+            state.bos_reason_kind = "adopted"
+            state.bos_reason_text = f"Braiins' power target was changed on the miner to {int(saved)} W; Swarm Hub now works from that value."
+            return
+        why = _ba.explain_power_limit(req, effective_power_limit_w(reading), st, dps_text=getattr(reading, "dps_state", ""),
+                                      chain_statuses=getattr(reading, "tuner_chain_statuses", None),
+                                      our_target_c=float(cfg.bos_chip_target_c),
+                                      dps_scaled=bool(getattr(reading, "scaled_power_limit_w", None) and float(reading.scaled_power_limit_w) < float(reading.power_limit_w or 1e9)))
+        state.bos_reason_kind, state.bos_reason_text = why.get("kind", ""), why.get("text", "")
 
     def _schedule_limits(self, cfg: DeviceConfig, reading: Optional[Reading] = None) -> Optional[dict[str, Any]]:
         if self.hub is None:
@@ -6769,6 +7026,58 @@ class Tuner:
                                             grpc_port=cfg.bos_grpc_port, http_port=cfg.port, timeout=cfg.timeout_sec)
             return f"Braiins restart via {res.get('transport')}"
         return restart_device(cfg, dry)
+
+    # --- v1.18.1.2: Restart button on each machine card ------------------------------
+    ADAPTER_REBOOT_FAMILIES = {"avalon", "vnish", "bitmain-stock", "whatsminer", "goldshell", "elphapex", "iceriver"}
+
+    def web_url(self, name: str) -> str:
+        """v1.18.1.2: the miner's own web page (clickable IP on the card)."""
+        cfg = next((d for d in self.config.devices if d.name == name), None)
+        if cfg is None or not cfg.ip:
+            return ""
+        ip = str(cfg.ip).strip()
+        host = f"[{ip}]" if ":" in ip and not ip.startswith("[") else ip
+        try:
+            port = int(cfg.port or 80)
+        except (TypeError, ValueError):
+            port = 80
+        return f"http://{host}" + (f":{port}" if port not in (80, 0) else "") + "/"
+
+    def restart_capability(self, name: str) -> dict[str, Any]:
+        """Whether the card's Restart button works for this machine, and how."""
+        with self._lock:
+            cfg = next((d for d in self.config.devices if d.name == name), None)
+        if cfg is None:
+            return {"supported": False, "why": "unknown machine"}
+        if cfg.type in {"gamma", "nerdoctaxe", "axeos-generic"}:
+            return {"supported": True, "how": "axeos", "what": "Restarts the miner (AxeOS POST /api/system/restart). Mining stops for about a minute."}
+        if cfg.type == "antminer":
+            fam = str(cfg.family or "").lower()
+            st = self.states.get(name)
+            rd = getattr(st, "_nk_reading", None) if st is not None else None
+            fw = f"{getattr(rd, 'firmware', '')} {getattr(rd, 'firmware_note', '')}".lower()
+            if fam in {"", "braiins"} and ("braiins" in fw or cfg.bos_power_mgmt or cfg.bos_password):
+                return {"supported": True, "how": "braiins",
+                        "what": "Reboots the miner through the Braiins OS+ API (ActionsService/Reboot) with the Braiins login saved on this card. Mining stops for a few minutes."}
+            if fam in self.ADAPTER_REBOOT_FAMILIES:
+                return {"supported": False, "why": "Use the Reboot button in this machine's controls below."}
+            return {"supported": False, "why": "Restart from Swarm Hub needs AxeOS (Bitaxe / NerdAxe) or Braiins OS+; this miner runs stock or other firmware."}
+        return {"supported": False, "why": "Restart isn't available for this kind of machine."}
+
+    def manual_restart(self, name: str) -> str:
+        """Restart a machine because the user pressed Restart (and confirmed). Respects dry-run."""
+        cap = self.restart_capability(name)
+        if not cap.get("supported"):
+            raise DeviceError(cap.get("why") or "restart not supported")
+        cfg = self._cfg(name)
+        if self._dry_run():
+            return "dry-run: nothing was sent (" + ("would POST /api/system/restart" if cap["how"] == "axeos" else "would reboot via the Braiins OS+ API") + ")"
+        if cap["how"] == "axeos":
+            return restart_device(cfg, False)
+        import braiins_api
+        res = braiins_api.reboot_miner(cfg.ip, username=cfg.bos_username or "root", password=cfg.bos_password,
+                                       grpc_port=cfg.bos_grpc_port, http_port=cfg.port, timeout=min(cfg.timeout_sec, 8.0))
+        return f"Braiins OS+ reboot sent via {res.get('transport')}"
 
     # --- v1.10: fault Clear/Reset, log snapshot, Bitmain web login -----------------
     def _cfg(self, name: str) -> DeviceConfig:
@@ -7031,10 +7340,45 @@ class Tuner:
             decision = decide(reading, cfg, 0)
             if cfg.type == "antminer" and cfg.bos_power_mgmt:
                 now_ts = self.clock()
-                cur_target = state.bos_last_target_w or (int(round(reading.power_limit_w)) if reading.power_limit_w else None)
-                bcfg = cfg
+                # v1.18.1.3: time-of-use window enter/exit is handled before the cap check so a window ending
+                # resets the cap counters and starts the ramp grace instead of being read as "Braiins is capping".
                 sched = self._schedule_limits(cfg, reading=reading)
-                if sched and sched.get("bos_power_target_w"):
+                in_window = bool(sched and sched.get("bos_power_target_w"))
+                tou_exit_w: Optional[int] = None
+                if in_window and not state.bos_tou_active:
+                    state.bos_tou_active = True
+                    _pl = effective_power_limit_w(reading)
+                    _pre = state.bos_last_target_w or (int(round(_pl)) if _pl else None)
+                    # started inside the window (e.g. Swarm Hub restarted): the window value is not the day target
+                    state.bos_pre_tou_w = _pre if (_pre and _pre > int(sched["bos_power_target_w"]) + 25) else None
+                elif not in_window and state.bos_tou_active:
+                    tou_exit_w = bos_tou_exit(state, cfg, reading, now_ts)
+                cap_ev, cap_text = bos_cap_check(state, reading, now=now_ts)
+                if cap_ev == "capped":
+                    self._bos_explain(state, cfg, reading, now_ts, force=True)
+                    if state.bos_cap_w is None:  # Braiins' saved target was changed on the miner: adopted, no cap
+                        LOG.info("%s: %s", cfg.name, state.bos_reason_text)
+                    else:
+                        state.bos_cap_note = bos_cap_note_text(state, reading)
+                        LOG.warning("%s: %s", cfg.name, state.bos_cap_note)
+                    if self.hub is not None and state.bos_cap_w is not None:
+                        self.hub.log_tuning(cfg.name, "power_cap", state.bos_last_target_w, state.bos_cap_w, state.bos_cap_note, "capped", source="braiins")
+                elif cap_ev == "released":
+                    LOG.info("%s: %s", cfg.name, cap_text)
+                    state.bos_reason_kind, state.bos_reason_text = "", ""
+                elif state.bos_cap_w is not None:
+                    self._bos_explain(state, cfg, reading, now_ts)  # refreshed at most every 5 minutes while capped
+                    if state.bos_cap_w is None:  # Braiins' saved target was changed on the miner: adopted, no cap
+                        LOG.info("%s: %s", cfg.name, state.bos_reason_text)
+                    else:
+                        state.bos_cap_note = bos_cap_note_text(state, reading)
+                eff_w = effective_power_limit_w(reading)
+                if state.bos_cap_w is not None:
+                    cur_target = state.bos_cap_w  # work from what the miner really holds, not the request
+                else:
+                    cur_target = state.bos_last_target_w or (int(round(eff_w)) if eff_w else None)
+                bcfg = cfg
+                if in_window:
                     # Time-of-use window: lower the power-target ceiling. Hot-chip logic in
                     # decide_bos_power still runs first, so thermal protection always wins.
                     win_w = int(sched["bos_power_target_w"])
@@ -7045,10 +7389,18 @@ class Tuner:
                     )
                 bos_act, bos_new_w, bos_reason, bos_streak = decide_bos_power(
                     reading, bcfg, state.bos_cool_polls, state.bos_last_change_ts, now_ts,
-                    current_target_w=cur_target, bypass_cap_cooldown=bool(sched and sched.get("bos_power_target_w")),
+                    current_target_w=cur_target, bypass_cap_cooldown=in_window,
                 )
+                if tou_exit_w is not None and bos_act != "power_down":
+                    # Window over: one direct SetPowerTarget back to the pre-window target (no 60 s steps
+                    # from the window value, so Braiins loads its existing profile instead of re-tuning each step).
+                    bos_act, bos_new_w = ("power_up" if tou_exit_w != cur_target else "hold"), (tou_exit_w if tou_exit_w != cur_target else None)
+                    bos_reason = f"Time-of-use window ended: power target back to {tou_exit_w} W in one step (Braiins gets {int(BOS_TOU_EXIT_GRACE_SEC // 60)} min to ramp before any cap check)"
                 if bcfg is not cfg and sched:
                     bos_reason += f" [time-of-use: {', '.join(sched['windows'])} cap {sched['bos_power_target_w']} W]"
+                if state.bos_cap_w is not None and bos_act == "power_up":
+                    bos_act, bos_new_w = "hold", None
+                    bos_reason = state.bos_cap_note
                 state.bos_cool_polls = bos_streak
                 state.bos_last_action = bos_act
                 state.bos_last_reason = bos_reason
@@ -7056,6 +7408,7 @@ class Tuner:
                     dry = self._dry_run()
                     if self.hub is not None:
                         self.hub.log_tuning(cfg.name, "power_target", cur_target, bos_new_w, bos_reason, bos_act, source="braiins", dry_run=dry)
+                    state.bos_grace_until = max(float(state.bos_grace_until or 0.0), now_ts + BOS_RAMP_GRACE_SEC)
                     if dry:
                         state.bos_last_change_ts = now_ts
                         state.bos_last_target_w = bos_new_w
@@ -7599,7 +7952,7 @@ def run_probe(host: str, timeout: float = 8.0, file: Any = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Miner Hearth: auto-tune AxeOS miners (Bitaxe-class, NerdQAxe/NerdOCTAxe) and monitor Antminer S19s."
+        description="Swarm Hub: auto-tune AxeOS miners (Bitaxe-class, NerdQAxe/NerdOCTAxe) and monitor Antminer S19s."
     )
     parser.add_argument(
         "--config",
@@ -7672,7 +8025,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("Copy or edit config.json next to autotune.py and try again.", file=sys.stderr)
         return 2
 
-    # v1.6+: never run alongside MinerHearth.exe / MinerDashboard.exe (or a second run.bat) on Windows,
+    # v1.6+: never run alongside SwarmHub.exe / MinerDashboard.exe (or a second run.bat) on Windows,
     # because two copies would poll and tune the same miners.
     _instance_guard = None
     if os.name == "nt" and not args.once:
@@ -7682,7 +8035,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             _instance_guard = SingleInstance(SCRIPT_DIR / "logs")
             if not _instance_guard.acquire():
                 print(
-                    "Miner Hearth is already running (MinerHearth.exe, an old MinerDashboard.exe, run.bat or the scheduled task). "
+                    "Swarm Hub is already running (SwarmHub.exe, an old MinerDashboard.exe, run.bat or the scheduled task). "
                     "Close it first so two copies do not tune the same miners.",
                     file=sys.stderr,
                 )
@@ -7748,7 +8101,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
             hub = miner_hearth.attach_feature_hub(tuner, shared, start=True)
         except Exception:
-            LOG.exception("Miner Hearth features could not start; autotune continues without them")
+            LOG.exception("Swarm Hub features could not start; autotune continues without them")
 
     dashboard = None
     if want_dashboard:

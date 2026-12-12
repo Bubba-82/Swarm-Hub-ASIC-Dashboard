@@ -1,4 +1,4 @@
-"""Miner Hearth v1.16.2 dashboard additions: Saved Pools (Settings box, "Save this pool" on every machine's pool
+"""Swarm Hub v1.16.2 dashboard additions: Saved Pools (Settings box, "Save this pool" on every machine's pool
 info, and a saved-pool picker in the pool editor)."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ NK1162_CSS = r"""
 """
 
 NK1162_JS = r"""
-/* ================= Miner Hearth v1.16.2: saved pools ================= */
+/* ================= Swarm Hub v1.16.2: saved pools ================= */
 const NK1162 = {pools: [], coins: [], pick: {}, loaded: false};
 function nk1162Esc(s) { return esc(s); }
 async function nk1162Load() {
@@ -108,7 +108,7 @@ async function nk1162Export() {
   try {
     const r = await fetch("/api/nk/pools/export" + ($("nk_pl_expw").checked ? "?passwords=1" : ""));
     if (!r.ok) throw new Error((await r.json()).error || r.status);
-    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "miner-hearth-saved-pools.json"; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "swarm-hub-saved-pools.json"; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   } catch (e) { nkNote("nkPoolNote", "Export failed: " + e.message, "err"); }
 }

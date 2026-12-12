@@ -1,0 +1,99 @@
+# Swarm Hub release builds. Runs ONLY when a version tag (v1.19.0 ...) is pushed or when started by hand
+# (Actions > Release > Run workflow). It builds every package and attaches them to a DRAFT GitHub release, which
+# Mark publishes himself after checking it. Nothing here signs, notarizes or uploads anywhere else.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python -m unittest discover -s . -p "test_*.py"
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Build SwarmHub.exe
+        run: |
+          python -m pip install -r packaging/requirements-build.txt
+          python -m PyInstaller --noconfirm --clean --distpath . --workpath build packaging/SwarmHub.spec
+      - name: Portable zip, update zip, installer
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION).Trim()
+          New-Item -ItemType Directory -Force out, stage | Out-Null
+          Copy-Item SwarmHub.exe, VERSION, README.md, INSTALL.txt, LICENSE, config.json, enable-autostart.bat, disable-autostart.bat, packaging/miner_dashboard.ico stage/
+          Copy-Item -Recurse hostpc stage/hostpc
+          Compress-Archive -Path stage/* -DestinationPath "out/SwarmHub-v$v-windows-portable.zip"
+          python tools/build_v1190_update.py "out/SwarmHub-update-v$v-for-1.18.0.zip"
+          choco install nsis -y --no-progress
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "-DVERSION=$v" "-DSTAGE=$PWD\stage" "-DOUTFILE=$PWD\out\SwarmHub-Setup-v$v.exe" packaging/installer.nsi
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: out/*}
+
+  linux:
+    needs: tests
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: appimagetool
+        run: |
+          A=$(uname -m)
+          sudo curl -fsSL -o /usr/local/bin/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$A.AppImage"
+          sudo chmod +x /usr/local/bin/appimagetool
+          sudo apt-get update && sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64
+      - run: tools/build_linux.sh out
+        env: {APPIMAGE_EXTRACT_AND_RUN: "1"}
+      - uses: actions/upload-artifact@v4
+        with: {name: "linux-${{ matrix.os }}", path: out/*}
+
+  macos:
+    needs: tests
+    strategy:
+      matrix:
+        include:
+          - {runner: macos-latest, arch: arm64}   # Apple Silicon
+          - {runner: macos-13, arch: x86_64}      # Intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: tools/build_macos.sh out ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "macos-${{ matrix.arch }}", path: out/*}
+
+  release:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: artifacts, merge-multiple: true}
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v$(cat VERSION)";; esac
+          (cd artifacts && sha256sum * > SHA256SUMS.txt)
+          gh release create "$TAG" artifacts/* --draft --title "Swarm Hub $TAG" --notes-file RELEASE_NOTES.md

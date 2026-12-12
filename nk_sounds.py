@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Original retro 8-bit alert sounds for Miner Hearth, synthesized in pure Python.
+"""Original retro 8-bit alert sounds for Swarm Hub, synthesized in pure Python.
 
 No numpy, no bundled audio files: every sound is generated from short, original
 note sequences (square / triangle / noise channels, like a classic 8-bit sound

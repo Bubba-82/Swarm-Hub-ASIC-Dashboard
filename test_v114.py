@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprehensive tests for Miner Hearth v1.14:
+"""Comprehensive tests for Swarm Hub v1.14:
 1. Manual removal of offline/online machines + full state/history/config cleanup + poll safety.
 2. Paste support (Ctrl+V, Shift+Insert, right-click context menu), unmasked webhook URLs,
    whitespace/newline trimming, Discord webhook prefix validation, and HTTP status + error body reporting.

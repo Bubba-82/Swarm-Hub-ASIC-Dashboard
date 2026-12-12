@@ -1,4 +1,4 @@
-"""Miner Hearth v1.17.0 dashboard additions: Node Monitoring (Settings box and a Nodes panel).
+"""Swarm Hub v1.17.0 dashboard additions: Node Monitoring (Settings box and a Nodes panel).
 
 Node credentials (RPC password, cookie path, macaroon, rune) never reach the browser: the API only returns
 has_password-style flags, and the form leaves a secret unchanged when its field is left empty."""
@@ -15,7 +15,7 @@ NK117_PANEL_HTML = r"""
 NK117_SETTINGS_HTML = r"""
       <div class="settings-box nk-set" id="nkSetNodes">
         <h3>Node Monitoring</h3>
-        <div class="mini-note">Optional: watch your own Bitcoin Core / Knots node (or another coin's node with the same RPC, e.g. eCash), a Lightning node (LND or Core Lightning), an Electrum server (Fulcrum / Electrs) and this computer's CPU, temperature, memory and disk. Off by default. Passwords, cookies, macaroons and runes are kept in <code>userdata/nodes.json</code> on the Miner Hearth computer and are never sent to a browser. Alerts use the same sounds, notifications and webhooks as the machines ("Node alerts").</div>
+        <div class="mini-note">Optional: watch your own Bitcoin Core / Knots node (or another coin's node with the same RPC, e.g. eCash), a Lightning node (LND or Core Lightning), an Electrum server (Fulcrum / Electrs) and this computer's CPU, temperature, memory and disk. Off by default. Passwords, cookies, macaroons and runes are kept in <code>userdata/nodes.json</code> on the Swarm Hub computer and are never sent to a browser. Alerts use the same sounds, notifications and webhooks as the machines ("Node alerts").</div>
         <div class="nk-row">
           <label class="field-check"><input type="checkbox" id="nk_nd_enabled"><span>Monitor nodes</span></label>
           <label class="field-check"><input type="checkbox" id="nk_nd_alerts"><span>Alerts</span></label>
@@ -76,7 +76,7 @@ NK117_CSS = r"""
 """
 
 NK117_JS = r"""
-/* ================= Miner Hearth v1.17.0: node monitoring ================= */
+/* ================= Swarm Hub v1.17.0: node monitoring ================= */
 const NK117 = {nodes: [], kinds: {}, coins: [], ports: {}, loaded: false, settingsFilled: false};
 async function nk117Load() {
   try {
@@ -149,7 +149,7 @@ async function nk117Test() {
   } catch (e) { nkNote("nkNodeNote", e.message, "err"); }
 }
 async function nk117Delete(id) {
-  const n = NK117.nodes.find(x => x.id === id); if (!n || !confirm(`Remove the node "${n.name}" from Miner Hearth? The node itself is not touched.`)) return;
+  const n = NK117.nodes.find(x => x.id === id); if (!n || !confirm(`Remove the node "${n.name}" from Swarm Hub? The node itself is not touched.`)) return;
   try { nk117Set(await post("/api/nk/nodes/delete", {id})); nkNote("nkNodeNote", "Removed.", "ok"); } catch (e) { nkNote("nkNodeNote", e.message, "err"); }
 }
 async function nk117Refresh() { try { await post("/api/nk/nodes/refresh", {}); nkNote("nkNodeSetNote", "Checking now…", "ok"); setTimeout(refresh, 4000); } catch (e) { nkNote("nkNodeSetNote", e.message, "err"); } }
@@ -168,7 +168,7 @@ function nk117FillSettings(s) {
   $("nk_nd_behind_min").value = s.behind_min ?? 20; $("nk_nd_disk_pct").value = s.low_disk_pct ?? 10; $("nk_nd_temp").value = s.temp_max_c ?? 80;
   $("nk_nd_disk").value = s.disk_path || "";
 }
-function nk117Kv(rows) { return `<div class="nk-node-kv">${rows.filter(r => r[1] !== undefined && r[1] !== null && r[1] !== "").map(r => `<span>${esc(r[0])}</span><span>${esc(r[1])}</span>`).join("")}</div>`; }
+function nk117Kv(rows) { return `<div class="nk-node-kv">${rows.filter(r => r[1] !== undefined && r[1] !== null && r[1] !== "").map(r => `<span>${esc(r[0])}</span><span${r[2] ? ` class="${esc(r[2])}"` : ""}>${esc(r[1])}</span>`).join("")}</div>`; }
 function nk117Card(n) {
   const m = n.metrics || {}, cls = n.ok === true ? (n.alerts && n.alerts.length ? "warn" : "ok") : (n.ok === false ? "bad" : "");
   const kindName = (NK117.kinds[n.kind] || n.kind || "").split(" (")[0];

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.16: the simpler block alerts and live updates.
+"""Tests for Swarm Hub v1.16: the simpler block alerts and live updates.
 
 Synthetic data only: made-up addresses, machine and worker names, locally built update packages, and a
 throw-away signing key (plus the public RFC 8032 Ed25519 test vector).
@@ -60,11 +60,12 @@ class BlockAlertFormatTests(BlockBase):
         self.assertEqual(len(conf), 1, self.discord())
         self.assertIn("**Block Confirmed #900001**", conf[0])
         for msg in (found[0], conf[0]):
-            for line in ("Machine: Axe One", "Coin: XEC", f"Payout address: {MINER_ADDR}", "Worker: rig1",
+            for line in ("Coin: XEC", f"Payout address: {MINER_ADDR}", "Worker: rig1",
                          "Network difficulty: 6.3G"):
                 self.assertIn(line, msg)
             self.assertNotIn("29G", msg)   # v1.16.1: the session best that jumped is never shown as the share difficulty
             self.assertNotIn("30G", msg)   # nor the all-time best
+            self.assertNotIn("Machine:", msg)  # v1.18.1.5: block alerts no longer name a machine
         self.assertIn("Share difficulty: unknown", found[0])     # this firmware has no last-share difficulty
         self.assertIn("Share difficulty: 7.7G", conf[0])         # filled in from the block hash once the chain has it
         self.assertIn("explorer.e.cash/block-height/900001", conf[0])

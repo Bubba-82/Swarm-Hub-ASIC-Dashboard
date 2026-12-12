@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.15.5: CheetahCoin (CHTA), pool-reported blocks, per-block dedupe, hourly batching,
+"""Tests for Swarm Hub v1.15.5: CheetahCoin (CHTA), pool-reported blocks, per-block dedupe, hourly batching,
 and "coin unknown" block notices.
 
 All data is synthetic: addresses are built from made-up key hashes, machine names / workers / hosts other than the

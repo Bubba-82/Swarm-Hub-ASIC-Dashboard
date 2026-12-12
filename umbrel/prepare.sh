@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fill in the placeholders of the Miner Hearth Umbrel / 5tratumOS store before you push it.
+# Fill in the placeholders of the Swarm Hub Umbrel / 5tratumOS store before you push it.
 #   sh prepare.sh <github-user> <store-repo> <main-repo> <image-digest>
 # Example: sh prepare.sh alice miner-hearth-store Miner-Hearth sha256:0123abcd...
 # The image digest is printed in the summary of the "docker" GitHub Actions run of the main repo.

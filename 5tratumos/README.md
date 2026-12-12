@@ -1,4 +1,4 @@
-# Miner Hearth on 5tratumOS (v1.17.0)
+# Swarm Hub on 5tratumOS (v1.17.0)
 
 ## What 5tratumOS is (research, 26 Nov 2026)
 
@@ -39,7 +39,7 @@ in this folder to fill in the placeholders.
 1. Push the **contents** of `custom-store/` to a public GitHub repository, e.g.
    `<github-user>/miner-hearth-store` (`umbrel-app-store.yml` at the top).
 2. In 5tratumOS open the App Store, add that repository URL as a **Custom Store**, then install
-   **Miner Hearth** from it and open it.
+   **Swarm Hub** from it and open it.
 3. If 5tratumOS refuses the store, use B or C and tell us what it said.
 
 ### B. GLOBAL catalogue (needs the maintainers' review)

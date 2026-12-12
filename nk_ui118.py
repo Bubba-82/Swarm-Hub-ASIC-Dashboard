@@ -1,4 +1,4 @@
-"""Miner Hearth v1.18.0 dashboard additions: the mining pool on each node (ckpool), found automatically.
+"""Swarm Hub v1.18.0 dashboard additions: the mining pool on each node (ckpool), found automatically.
 
 Node cards show the workers connected to the pool that uses the node and their total hashrate, users,
 shares, best share, round progress and blocks found, plus how the pool was found ("Auto-detected from container
@@ -29,7 +29,7 @@ NK118_CSS = r"""
 """
 
 NK118_JS = r"""
-/* ================= Miner Hearth v1.18.0: the mining pool on each node ================= */
+/* ================= Swarm Hub v1.18.0: the mining pool on each node ================= */
 function nk118Hs(v) { if (v == null || !isFinite(v)) return ""; const u = [["EH/s",1e18],["PH/s",1e15],["TH/s",1e12],["GH/s",1e9],["MH/s",1e6],["kH/s",1e3]];
   for (const [s, m] of u) if (v >= m) return (v / m).toFixed(2) + " " + s; return Math.round(v) + " H/s"; }
 function nk118Num(v) { if (v == null) return null; const a = Math.abs(v); return a >= 1e12 ? (v/1e12).toFixed(2)+"T" : a >= 1e9 ? (v/1e9).toFixed(2)+"G" : a >= 1e6 ? (v/1e6).toFixed(2)+"M" : a >= 1e3 ? (v/1e3).toFixed(1)+"k" : String(Math.round(v)); }
@@ -48,7 +48,7 @@ function nk118Pool(n) {
     ["1 h / 1 day", (hr["1hr"] != null || hr["1d"] != null) ? `${nk118Hs(hr["1hr"]) || "–"} / ${nk118Hs(hr["1d"]) || "–"}` : null],
     ["Users", p.users], ["Idle / gone", (p.idle != null || p.disconnected != null) ? `${p.idle ?? 0} / ${p.disconnected ?? 0}` : null],
     ["Shares/s", p.sps1m], ["Accepted / rejected", p.accepted != null ? `${nk118Num(p.accepted)} / ${nk118Num(p.rejected ?? 0)}` : null],
-    ["Best share", nk118Num(p.bestshare)], ["Round", p.round_pct != null ? p.round_pct + " % of network difficulty" : null],
+    ["Best share", nk118Num(p.bestshare), "mh-best"], ["Round", p.round_pct != null ? p.round_pct + " % of network difficulty" : null],
     ["Blocks found", p.blocks_found ? `${p.blocks_found}${p.last_block_height ? " (last " + p.last_block_height + ", " + p.last_block_time + ")" : ""}` : null],
     ["Pool updated", p.age_sec != null ? (p.stale ? "⚠ " : "") + nk118Ago(Date.now() / 1000 - p.age_sec) : null]];
   let list = "";

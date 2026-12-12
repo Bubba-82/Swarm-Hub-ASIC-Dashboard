@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public-internet lookups for Miner Hearth (stdlib only, all failures are quiet).
+"""Public-internet lookups for Swarm Hub (stdlib only, all failures are quiet).
 
 - Esplora-compatible block explorers: mempool.space (default), blockstream.info
   (fallback), or the user's own mempool / Esplora instance (custom base URL).
@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 
 from nk_math import RETARGET_INTERVAL, estimate_retarget
 
-USER_AGENT = "MinerHearth/1.11 (+https://github.com/; miner dashboard)"
+USER_AGENT = "SwarmHub/1.11 (+https://github.com/; miner dashboard)"
 MEMPOOL_BASE = "https://mempool.space"
 BLOCKSTREAM_BASE = "https://blockstream.info"
 
@@ -54,9 +54,18 @@ class NetError(Exception):
 Fetcher = Callable[[str, float], bytes]
 
 
+def _tls_ctx() -> "ssl.SSLContext":
+    """v1.18.1.2: system roots + Mozilla roots (nk_tls), so a root missing from the Windows store doesn't break HTTPS."""
+    try:
+        import nk_tls
+        return nk_tls.client_context()
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
 def default_fetch(url: str, timeout: float = 8.0) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/plain, */*"})
-    ctx = ssl.create_default_context()
+    ctx = _tls_ctx()
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:  # noqa: S310 (fixed https/http URLs)
             return resp.read(4 * 1024 * 1024)
@@ -315,9 +324,51 @@ def fetch_latest_release(source_key: str, fetch: Optional[Fetcher] = None, timeo
         return None
 
 
-def firmware_source_for(dtype: str, firmware: str, model: str, version: str) -> Optional[str]:
+# v1.18.1.8: firmware forks that are not the stock release of their device family. A version / firmware string that
+# names one of them is never compared with the stock source (e.g. a HexOS Bitaxe vs bitaxeorg/ESP-Miner).
+NONSTOCK_FORKS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"hex[\s_-]*os", re.I), "HexOS"),
+    (re.compile(r"lucky[\s_-]*miner|\blv0[678]\b", re.I), "Lucky Miner"),
+]
+
+# Tail after the x.y(.z) number of a reported version that still belongs to the stock release line: pre-release labels
+# (b4, -rc.1, -alpha1, -beta, -test1, -dev.2), LTS, Braiins OS+ (-plus), build metadata (-dirty, git describe -3-gabc1234).
+_STOCK_TAIL = re.compile(
+    r"^(?:[-_.+ ]*(?:b\d{1,3}|(?:rc|alpha|beta|test|dev|lts|dirty|preview|nightly|stable|plus)\.?\d*|\d+-g[0-9a-f]{4,}))*$",
+    re.I)
+_VER_NUM = re.compile(r"v?\d+\.\d+(?:\.\d+){0,2}", re.I)
+
+
+def unknown_firmware_fork(*texts: str) -> Optional[str]:
+    """A version string with a suffix that is not a stock pre-release / build label (e.g. 'v2.14.0-myfork.1') names a
+    fork we don't know: return that suffix, else None. A text without a version number is ignored."""
+    for text in texts:
+        text = str(text or "").strip()
+        m = _VER_NUM.search(text)
+        if not m:
+            continue
+        tail = text[m.end():].strip()
+        if tail and not _STOCK_TAIL.match(tail):
+            return tail.lstrip("-_.+ ").split()[0] if tail.lstrip("-_.+ ").split() else tail
+    return None
+
+
+def firmware_fork(firmware: str, model: str = "", version: str = "", firmware_note: str = "") -> Optional[str]:
+    """Name of a recognised non-stock firmware fork in what the device reports, else None."""
+    blob = f"{firmware or ''} {version or ''} {firmware_note or ''}"
+    for rx, name in NONSTOCK_FORKS:
+        if rx.search(blob):
+            return name
+    return None
+
+
+def firmware_source_for(dtype: str, firmware: str, model: str, version: str, firmware_note: str = "") -> Optional[str]:
+    """Release source to compare this device with, only when its firmware family matches what the device reports.
+    Non-stock forks (HexOS, ...) and unknown firmware get None: no update claim."""
     dtype = (dtype or "").lower()
     blob = f"{firmware} {model} {version}".lower()
+    if firmware_fork(firmware, model, version, firmware_note) or unknown_firmware_fork(firmware, version, firmware_note):
+        return None  # v1.18.1.8: a non-stock / unknown fork is not compared with a stock release
     if dtype == "antminer":
         return "braiins" if "braiins" in blob or "bosminer" in blob or "bos" == (firmware or "").lower() else None
     if dtype == "nerdoctaxe" or "nerd" in blob or "qaxe" in blob or "octaxe" in blob:

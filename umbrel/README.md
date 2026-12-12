@@ -1,8 +1,8 @@
-# Miner Hearth on Umbrel (v1.17.1)
+# Swarm Hub on Umbrel (v1.17.1)
 
 This folder is an **Umbrel Community App Store**: `store/umbrel-app-store.yml` (store id `minerhearth`) plus
 one app, `store/minerhearth-miner-hearth/` (`umbrel-app.yml`, `docker-compose.yml`, `icon.png`, `data/`).
-It runs the **headless web edition** of Miner Hearth in a container behind Umbrel's login-protected
+It runs the **headless web edition** of Swarm Hub in a container behind Umbrel's login-protected
 `app_proxy`, with one persistent folder (`${APP_DATA_DIR}/data`, mounted at `/data`).
 
 Published at:
@@ -36,7 +36,7 @@ Every app id must start with the store id: `minerhearth` → `minerhearth-miner-
 
 1. Umbrel → **App Store** → the **⋯** menu (top right) → **Community App Stores**.
 2. Paste `https://github.com/Miner-Hearth/Miner-Hearth-ASIC-Dashboard-Umbrel-Store` and click **Add**.
-3. Open the **Miner Hearth** store, click **Miner Hearth** → **Install**, then **Open**.
+3. Open the **Swarm Hub** store, click **Swarm Hub** → **Install**, then **Open**.
 
 ### Manual install with docker compose (no store)
 
@@ -54,7 +54,7 @@ That compose file uses host networking and publishes port **8080**, outside Umbr
 ## How it behaves on Umbrel
 
 - **Access:** the container publishes no port. Umbrel's proxy (port 21880 on the Umbrel) asks for the
-  Umbrel password, then forwards to the app; `MINER_HEARTH_TRUSTED_NETWORKS` tells Miner Hearth to give
+  Umbrel password, then forwards to the app; `MINER_HEARTH_TRUSTED_NETWORKS` tells Swarm Hub to give
   those forwarded requests full control. Other Umbrel apps on the same Docker network could also reach it.
 - **Your Bitcoin node:** if Umbrel passes the Bitcoin app's `APP_BITCOIN_NODE_IP` / `APP_BITCOIN_RPC_PORT` /
   `APP_BITCOIN_RPC_USER` / `APP_BITCOIN_RPC_PASS` (and Electrs' `APP_ELECTRS_NODE_IP` / `APP_ELECTRS_NODE_PORT`)

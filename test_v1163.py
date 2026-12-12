@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.16.3: no console windows from child processes (synthetic values only)."""
+"""Tests for Swarm Hub v1.16.3: no console windows from child processes (synthetic values only)."""
 
 from __future__ import annotations
 
@@ -161,8 +161,8 @@ class TailscaleFallbackTest(unittest.TestCase):
 
 class VersionTest(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.18.0")
-        self.assertIn('"nk_proc"', (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.19.0")
+        self.assertIn('"nk_proc"', (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

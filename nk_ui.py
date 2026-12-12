@@ -1,4 +1,4 @@
-"""Miner Hearth v1.8 dashboard additions (CSS / HTML / JS injected into dashboard.DASHBOARD_HTML)."""
+"""Swarm Hub v1.8 dashboard additions (CSS / HTML / JS injected into dashboard.DASHBOARD_HTML)."""
 
 from miner_hearth import DONATE_ADDRESS
 
@@ -140,6 +140,7 @@ NK_SETTINGS_HTML = r"""
         <div class="row"><label><input type="checkbox" id="nk_a_offline"> Machine offline for</label><input type="number" id="nk_a_offline_min" min="0.5" step="0.5"> min</div>
         <div class="row"><label><input type="checkbox" id="nk_a_hr"> Hashrate drop of</label><input type="number" id="nk_a_hr_pct" min="5" max="95" step="1"> %
           <label>vs</label><input type="number" id="nk_a_hr_base" min="5" step="5"> min baseline, sustained <input type="number" id="nk_a_hr_sus" min="1" step="1"> min</div>
+        <div class="row"><label>Time-of-use settle / ramp grace</label><input type="number" id="nk_a_hr_grace" min="0" max="240" step="1"> min <span class="nk-tiny">(after a time-of-use limit starts or ends)</span></div>
         <div class="row"><label><input type="checkbox" id="nk_a_fb"> Switched to fallback pool</label></div>
         <div class="row"><label><input type="checkbox" id="nk_a_ns"> No shares for</label><input type="number" id="nk_a_ns_min" min="1" step="1"> min</div>
         <div class="row"><label>Repeat the same alert at most every</label><input type="number" id="nk_a_cool" min="1" step="1"> min</div>
@@ -160,7 +161,7 @@ NK_SETTINGS_HTML = r"""
         <div class="row"><label>Custom base URL</label><input type="text" id="nk_b_custom" placeholder="http://umbrel.local:3006" style="flex:1;min-width:180px"></div>
         <div class="row"><label><input type="checkbox" id="nk_b_fallback"> Fall back to public explorers if mine is unreachable</label></div>
         <div class="row"><label><input type="checkbox" id="nk_b_poolfeed"> Ask the pool which blocks my machines found (HeliosPool; read-only)</label></div>
-        <div class="row"><label><input type="checkbox" id="nk_b_unknown"> Notify &quot;Block found (unconfirmed, coin unknown)&quot; for coins Miner Hearth doesn't recognise</label></div>
+        <div class="row"><label><input type="checkbox" id="nk_b_unknown"> Notify &quot;Block found (unconfirmed, coin unknown)&quot; for coins Swarm Hub doesn't recognise</label></div>
         <div class="row"><label>Blocks announced one by one, per machine per hour</label><input type="number" id="nk_b_maxhr" min="0" max="120" step="1" style="width:70px"> <span class="mini-note">further blocks are summed up in one &quot;N more blocks found in the last hour&quot; message (0 = no limit)</span></div>
         <div class="row-actions"><button class="add-btn" type="button" onclick="nkSaveBlock()">Save block settings</button></div>
         <div class="mini-note">Two alerts per block: <b>Block Found #height</b> as soon as the miner (found-block counter, winning share) or its pool reports one, and <b>Block Confirmed #height</b> once the coin's own blockchain shows the block paying the address in the miner's pool username (or one of these addresses). Both show the payout address, worker, share difficulty and network difficulty. A block that is never confirmed gets a banner note only.</div>
@@ -180,6 +181,8 @@ NK_SETTINGS_HTML = r"""
       <div class="settings-box nk-set" id="nkSetSchedule">
         <h3>Time-of-Use Schedule</h3>
         <div class="row"><label><input type="checkbox" id="nk_s_enabled"> Enable peak-hour windows</label></div>
+        <div class="row"><label><input type="checkbox" id="nk_s_pause_hr"> Pause hashrate-drop alerts during TOU</label></div>
+        <div class="mini-note">Off (default): during a window, and for the ramp grace after it, the hashrate-drop alert compares each machine with the hashrate expected at the time-of-use limit (its own level from earlier windows, or its normal hashrate scaled by the cap), so a machine well below the capped level, or offline, still alerts. On: no hashrate-drop alerts while a window limits a machine (offline alerts still work).</div>
         <div id="nkWindows"></div>
         <div class="row-actions">
           <button class="icon-btn" type="button" onclick="nkAddWindow()">+ Add window</button>
@@ -361,11 +364,11 @@ function nkRenderNet(nk) {
   const ch = adj.change_pct;
   const chStr = (ch === null || ch === undefined) ? "—" : (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%";
   const price = nk.price || {};
-  bar.innerHTML = `<span>Block height <b>${nkNum(net.height)}</b></span>
-    <span>Difficulty <b>${nkBig(net.difficulty)}</b></span>
-    <span>Next adjustment <b class="${ch > 0 ? "nk-up" : "nk-down"}">${chStr}</b> in <b>${nkNum(adj.remaining_blocks)}</b> blocks${adj.eta_ts ? ` (~${esc(nkWhen(adj.eta_ts))})` : ""} <span class="nk-tiny">${adj.progress_pct != null ? adj.progress_pct.toFixed(1) + "% of epoch" : ""}</span></span>
-    ${price.price ? `<span>BTC <b>${nkMoney(price.price, price.currency)}</b></span>` : ""}
-    <span class="nk-tiny">via ${esc(net.source || "")}${net.error ? " · " + esc(net.error) : ""}</span>`;
+  bar.innerHTML = `<span data-nkf="height">Block height <b>${nkNum(net.height)}</b></span>
+    <span data-nkf="difficulty">Difficulty <b>${nkBig(net.difficulty)}</b></span>
+    <span data-nkf="adjustment">Next adjustment <b class="${ch > 0 ? "nk-up" : "nk-down"}">${chStr}</b> in <b>${nkNum(adj.remaining_blocks)}</b> blocks${adj.eta_ts ? ` (~${esc(nkWhen(adj.eta_ts))})` : ""} <span class="nk-tiny">${adj.progress_pct != null ? adj.progress_pct.toFixed(1) + "% of epoch" : ""}</span></span>
+    ${price.price ? `<span data-nkf="price">BTC <b>${nkMoney(price.price, price.currency)}</b></span>` : ""}
+    <span class="nk-tiny" data-nkf="source">via ${esc(net.source || "")}${net.error ? " · " + esc(net.error) : ""}</span>`;
 }
 
 function nkRenderEcon(nk) {
@@ -494,7 +497,7 @@ async function nkDownload(url, filename) {
 function nkExportCsv() {
   const dev = NK.histDevice === "__fleet__" ? "" : NK.histDevice;
   const safe = (dev || "fleet").replace(/[^A-Za-z0-9._-]+/g, "_");
-  nkDownload(`/api/export.csv?device=${encodeURIComponent(dev)}&range=${NK.histRange}`, `miner-hearth-${safe}-${NK.histRange}.csv`);
+  nkDownload(`/api/export.csv?device=${encodeURIComponent(dev)}&range=${NK.histRange}`, `swarm-hub-${safe}-${NK.histRange}.csv`);
 }
 
 /* ---------- Tuning log ---------- */
@@ -539,7 +542,7 @@ function nkFillSettings(nk) {
   $("nk_toast").checked = !!s.notifications.desktop_toast;
   const a = s.alerts;
   $("nk_a_offline").checked = a.offline.enabled; $("nk_a_offline_min").value = a.offline.minutes;
-  $("nk_a_hr").checked = a.hashrate_drop.enabled; $("nk_a_hr_pct").value = a.hashrate_drop.drop_pct; $("nk_a_hr_base").value = a.hashrate_drop.baseline_min; $("nk_a_hr_sus").value = a.hashrate_drop.sustain_min;
+  $("nk_a_hr").checked = a.hashrate_drop.enabled; $("nk_a_hr_pct").value = a.hashrate_drop.drop_pct; $("nk_a_hr_base").value = a.hashrate_drop.baseline_min; $("nk_a_hr_sus").value = a.hashrate_drop.sustain_min; if ($("nk_a_hr_grace")) $("nk_a_hr_grace").value = a.hashrate_drop.tou_grace_min ?? 15;
   $("nk_a_fb").checked = a.fallback_pool.enabled;
   $("nk_a_ns").checked = a.no_shares.enabled; $("nk_a_ns_min").value = a.no_shares.minutes;
   $("nk_a_cool").value = a.cooldown_min;
@@ -549,7 +552,7 @@ function nkFillSettings(nk) {
   $("nk_p_rate").value = s.power.rate_per_kwh;
   $("nk_p_cur").innerHTML = (nk.currencies || ["USD"]).concat(nk.currencies && nk.currencies.includes(s.power.currency) ? [] : [s.power.currency]).map(c => `<option ${c === s.power.currency ? "selected" : ""}>${esc(c)}</option>`).join("");
   $("nk_p_fees").checked = s.power.include_fees;
-  $("nk_s_enabled").checked = s.schedule.enabled;
+  $("nk_s_enabled").checked = s.schedule.enabled; if ($("nk_s_pause_hr")) $("nk_s_pause_hr").checked = !!s.schedule.pause_hashrate_alerts;
   NK.windows = JSON.parse(JSON.stringify(s.schedule.windows || []));
   nkRenderWindows();
   nkRenderTou(nk);
@@ -564,7 +567,7 @@ function nkRenderLanInfo(nk) {
   if (l.error) msg += " " + l.error;
   nkNote("nkLanInfo", msg, l.error ? "err" : (l.running ? "ok" : ""));
   const c = nk.block_candidates || [];
-  $("nkCandidates").innerHTML = c.length ? "Recent triggers: " + c.slice(0, 5).map(x => `${esc(x.device)} ${esc(nkWhen(x.trigger_ts))}: <b>${esc(x.status)}</b> ${esc(x.note || "")}`).join("<br>") : "";
+  $("nkCandidates").innerHTML = c.length ? "Recent triggers: " + c.slice(0, 5).map(x => `${(x.trigger === "pool" || x.pool_source) ? (x.pool_worker ? "worker " + esc(x.pool_worker) : "pool-reported") : esc(x.device)} ${esc(nkWhen(x.trigger_ts))}: <b>${esc(x.status)}</b> ${esc(x.note || "")}`).join("<br>") : "";
 }
 const NK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const NK_ALL_DEV_TOKENS = new Set(["all", "all machines", "all devices", "*"]);
@@ -675,7 +678,7 @@ function nkSaveAlerts() {
   nkSave({sounds: {master_mute: $("nk_mute").checked, volume: Number($("nk_volume").value), block_sound: $("nk_block_sound").value, problem_sound: $("nk_problem_sound").value},
     notifications: {desktop_toast: $("nk_toast").checked},
     alerts: {cooldown_min: nkN("nk_a_cool"), offline: {enabled: $("nk_a_offline").checked, minutes: nkN("nk_a_offline_min")},
-      hashrate_drop: {enabled: $("nk_a_hr").checked, drop_pct: nkN("nk_a_hr_pct"), baseline_min: nkN("nk_a_hr_base"), sustain_min: nkN("nk_a_hr_sus")},
+      hashrate_drop: {enabled: $("nk_a_hr").checked, drop_pct: nkN("nk_a_hr_pct"), baseline_min: nkN("nk_a_hr_base"), sustain_min: nkN("nk_a_hr_sus"), tou_grace_min: $("nk_a_hr_grace") ? nkN("nk_a_hr_grace") : 15},
       fallback_pool: {enabled: $("nk_a_fb").checked}, no_shares: {enabled: $("nk_a_ns").checked, minutes: nkN("nk_a_ns_min")}}}, "nkAlertsNote", "Saved alerts & sounds");
 }
 function nkSaveBlock() {
@@ -700,7 +703,7 @@ function nkSaveSchedule() {
   }
   const missingAxe = NK.windows.filter(w => w.enabled !== false && (w.axe_max_freq_mhz == null || w.axe_max_freq_mhz === ""));
   const warn = missingAxe.length ? (" · Warning: window '" + (missingAxe[0].name || "Peak") + "' has no Axe freq cap, so AxeOS/Gammas won't be capped") : "";
-  nkSave({schedule: {enabled: $("nk_s_enabled").checked, windows: NK.windows}}, "nkScheduleNote", "Schedule saved" + warn);
+  nkSave({schedule: {enabled: $("nk_s_enabled").checked, pause_hashrate_alerts: $("nk_s_pause_hr") ? $("nk_s_pause_hr").checked : false, windows: NK.windows}}, "nkScheduleNote", "Schedule saved" + warn);
 }
 function nkSaveLan() { nkSave({lan: {enabled: $("nk_l_enabled").checked, bind_mode: $("nk_l_bind") ? $("nk_l_bind").value : "all", port: nkN("nk_l_port"), pin: $("nk_l_pin").value.trim(), read_only: $("nk_l_ro").checked}}, "nkLanInfo", "Saved remote access"); }
 function nkSaveMisc() { nkSave({network: {enabled: $("nk_n_enabled").checked}, firmware: {check_enabled: $("nk_f_enabled").checked}}, "nkMiscNote"); }
@@ -731,7 +734,7 @@ async function nkDeleteSound(id) {
 async function nkExportBackup() {
   const inc = $("nk_bk_pw").checked ? "1" : "0";
   const stamp = new Date().toISOString().slice(0, 10);
-  const res = await nkDownload(`/api/backup/export?include_passwords=${inc}`, `miner-hearth-backup-${stamp}.json`);
+  const res = await nkDownload(`/api/backup/export?include_passwords=${inc}`, `swarm-hub-backup-${stamp}.json`);
   if (res) nkNote("nkBackupNote", "Backup " + res + (inc === "1" ? " (includes passwords: keep it private)." : " (passwords excluded)."), "ok");
 }
 function nkImportBackup(input) {
@@ -788,10 +791,10 @@ def inject(html: str) -> str:
             raise RuntimeError(f"dashboard injection point missing: {old[:60]!r}")
         html = html.replace(old, new, 1)
 
-    rep("<title>Miner Autotune</title>", "<title>Miner Hearth</title>")
+    rep("<title>Miner Autotune</title>", "<title>Swarm Hub</title>")
     rep("</style>", NK_CSS + "</style>")
     rep('<h1>Miner Autotune <span class="ver-pill" id="appVersion">v__APP_VERSION__</span></h1>',
-        '<h1>Miner Hearth <span class="ver-pill" id="appVersion">v__APP_VERSION__</span> ' + NK_DONATE_HTML + '</h1>')
+        '<h1>Swarm Hub <span class="ver-pill" id="appVersion">v__APP_VERSION__</span> ' + NK_DONATE_HTML + '</h1>')
     rep('<div class="sub">Bitaxe Gamma 601 &middot; NerdOCTAxe &middot; Antminer S19 Pro &mdash; local dashboard</div>',
         '<div class="sub">AxeOS miners (Bitaxe-class, NerdQAxe / NerdOCTAxe) &middot; Antminer S19 (CGMiner / Braiins OS+) <span class="badge nk-ro-badge">Read-only</span></div>')
     rep("  </header>\n", "  </header>\n" + NK_TOP_HTML)
@@ -799,11 +802,11 @@ def inject(html: str) -> str:
     rep('        <div id="settingsCardOrder"></div>\n      </div>\n', '        <div id="settingsCardOrder"></div>\n      </div>\n' + NK_SETTINGS_HTML)
     rep('  <section class="logs" id="logsSection">', NK_PANELS_HTML + '  <section class="logs" id="logsSection">')
     rep('    <div class="row-actions">\n      <button class="btn start"', '    ${typeof nkCardExtras === "function" ? nkCardExtras(d) : ""}\n    <div class="row-actions">\n      <button class="btn start"')
-    rep('document.title = "Miner Autotune v" + data.version;', 'document.title = "Miner Hearth v" + data.version;')
+    rep('document.title = "Miner Autotune v" + data.version;', 'document.title = "Swarm Hub v" + data.version;')
     rep('  $("log").textContent = (data.logs && data.logs.length) ? data.logs.join("\\n") : "No log lines yet.";',
         '  if (typeof nkRender === "function") nkRender(data);\n  $("log").textContent = (data.logs && data.logs.length) ? data.logs.join("\\n") : "No log lines yet.";')
     rep('const opt = {method: "POST", headers: {"Content-Type": "application/json"}};',
-        'const opt = {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "MinerHearth"}};')
+        'const opt = {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "SwarmHub"}};')
     rep("Refreshes every 3 seconds from this PC only.", "Refreshes every 3 seconds.")
     rep("refresh();\nsetInterval(refresh, 3000);\n</script>", NK_JS + "\nrefresh();\nsetInterval(refresh, 3000);\n</script>")
     return html

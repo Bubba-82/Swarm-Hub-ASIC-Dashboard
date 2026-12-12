@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.16.2: saved pools.
+"""Tests for Swarm Hub v1.16.2: saved pools.
 
 Synthetic values only: example.com / .example hosts, made-up usernames (SYNTH-ADDR-1.rig) and passwords.
 """

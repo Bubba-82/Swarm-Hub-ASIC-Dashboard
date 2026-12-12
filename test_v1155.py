@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.15.5: pool switches / restarts are recognised and do not raise fault alerts.
+"""Tests for Swarm Hub v1.15.5: pool switches / restarts are recognised and do not raise fault alerts.
 
 All data is synthetic: made-up machine names, documentation-style pool hosts, the public BIP-173
 test-vector address as a pool user.
@@ -359,7 +359,7 @@ class UnitTests(unittest.TestCase):
 
     def test_shipped_version_and_ui(self):
         root = Path(__file__).resolve().parent
-        self.assertEqual((root / "VERSION").read_text().strip(), "1.18.0")
+        self.assertEqual((root / "VERSION").read_text().strip(), "1.19.0")
         import dashboard
         self.assertIn('id="nkSetMaintenance"', dashboard.DASHBOARD_HTML)
         self.assertIn("nk1155Pause", dashboard.DASHBOARD_HTML)

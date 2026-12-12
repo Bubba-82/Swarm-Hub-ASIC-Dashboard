@@ -1,4 +1,4 @@
-"""Miner Hearth v1.12 dashboard UI: fault badge + explainer, Clear/Reset, log capture,
+"""Swarm Hub v1.12 dashboard UI: fault badge + explainer, Clear/Reset, log capture,
 redacted diagnostics, fault history, and the per-card Details panel (all component readings)."""
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ NK110_SETTINGS_HTML = r"""
 """
 
 NK110_JS = r"""
-/* ================= Miner Hearth v1.10 ================= */
+/* ================= Swarm Hub v1.10 ================= */
 const NK110 = {open: "", tab: "faults", filter: "", filled: false, busy: false, diag: {}, diagLoading: {}, recView: {}, recLoading: {}};
 if (typeof NK19_WEBHOOK_LABELS === "object") NK19_WEBHOOK_LABELS.hardware_fault = "Hardware fault (miner error flags)";
 if (typeof NK19_SECTION_IDS === "object") NK19_SECTION_IDS.fault_history = "nkFaultPanel";
@@ -202,7 +202,7 @@ async function nk110DeleteRec(id, name) {
 async function nk110DownloadDiag(name) {
   const stamp = new Date().toISOString().slice(0, 10);
   const safe = String(name || "all").replace(/[^\w-]+/g, "_");
-  const res = await nkDownload("/api/nk/diagnostics" + (name ? "?device=" + encodeURIComponent(name) : ""), `miner-hearth-diagnostics-${safe}-${stamp}.json`);
+  const res = await nkDownload("/api/nk/diagnostics" + (name ? "?device=" + encodeURIComponent(name) : ""), `swarm-hub-diagnostics-${safe}-${stamp}.json`);
   const id = "nk110DiagNote";
   if ($(id) && res) nkNote(id, "Diagnostics " + res + " (personal data removed).", "ok");
 }

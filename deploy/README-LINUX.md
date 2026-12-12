@@ -1,7 +1,7 @@
-# Miner Hearth on Linux: headless web edition (v1.18.0)
+# Swarm Hub on Linux: headless web edition (v1.18.1.3 test build)
 
 The Windows app is a window around a small web server. On Linux (a server, a Raspberry Pi, a NAS, a
-5tratumOS or Umbrel box) Miner Hearth runs **headless**: only the web dashboard, opened from any browser.
+5tratumOS or Umbrel box) Swarm Hub runs **headless**: only the web dashboard, opened from any browser.
 It needs Python 3.10+ and nothing else (standard library only), or Docker.
 
 ## Run it directly
@@ -14,7 +14,7 @@ It needs Python 3.10+ and nothing else (standard library only), or Docker.
 - `--port` (`MINER_HEARTH_PORT`): default 8080 (the next free port if it is taken).
 - `MINER_HEARTH_HOME`: the data folder (config.json, userdata/, logs/). Default: the program folder.
 - `--trusted-networks` (`MINER_HEARTH_TRUSTED_NETWORKS`): comma-separated networks, e.g.
-  `192.168.1.10/32` or `192.168.1.0/24`, whose browsers get **full control**, like the Miner Hearth computer
+  `192.168.1.10/32` or `192.168.1.0/24`, whose browsers get **full control**, like the Swarm Hub computer
   itself. Every other browser is a LAN device: read-only by default, and asked for the PIN if you set one in
   Settings → LAN access. Because those settings can only be changed with full control, trust at least the
   computer you set it up from. Only trust networks you control; anyone there can change your miners.
@@ -34,13 +34,13 @@ or `docker compose up -d` with `deploy/docker-compose.yml`. The image runs as us
 the `/data` volume, has a health check on `/api/status`, and is built for amd64 and arm64 by
 `.github/workflows/docker.yml` (published as `ghcr.io/miner-hearth/miner-hearth`).
 
-- **Host networking** (`network_mode: host`) is recommended so Miner Hearth can scan your network for miners.
+- **Host networking** (`network_mode: host`) is recommended so Swarm Hub can scan your network for miners.
   With published ports (`-p 8080:8080`, Docker Desktop) add miners by IP or set the subnet to scan.
 - **Node monitoring:** add your nodes in Settings → Node Monitoring. A cookie file path must be inside the
   container (mount it read-only, e.g. `-v ~/.bitcoin/.cookie:/run/bitcoin.cookie:ro`).
 
 ## Moving from Windows
 
-Copy `config.json`, `userdata/` and `logs/` from the Windows Miner Hearth folder into the data folder
-(`/data` for Docker) while Miner Hearth is stopped; machine names, settings, saved pools and history carry over.
+Copy `config.json`, `userdata/` and `logs/` from the Windows Swarm Hub folder into the data folder
+(`/data` for Docker) while Swarm Hub is stopped; machine names, settings, saved pools and history carry over.
 Windows-only features (app window, tray, Windows notifications, start with Windows) are not available.

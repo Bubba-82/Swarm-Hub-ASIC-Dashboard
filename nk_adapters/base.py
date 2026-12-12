@@ -1,4 +1,4 @@
-"""Miner Hearth v1.13 pluggable miner adapter base types & transport helpers (stdlib only)."""
+"""Swarm Hub v1.13 pluggable miner adapter base types & transport helpers (stdlib only)."""
 
 from __future__ import annotations
 

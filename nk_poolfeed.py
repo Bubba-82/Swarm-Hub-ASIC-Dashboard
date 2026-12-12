@@ -1,4 +1,4 @@
-"""Miner Hearth v1.15.5: pool-reported found blocks (stdlib only).
+"""Swarm Hub v1.15.5: pool-reported found blocks (stdlib only).
 
 Some solo pools publish every block they find, with the finder's address and worker name. For coins whose
 difficulty is tiny and spiky (CheetahCoin), or firmware that does not count blocks, that is the most
@@ -24,13 +24,22 @@ RangeFetcher = Callable[[str, dict, float], bytes]
 HELIOS_COINS = {"btc": "BTC", "bch": "BCH", "dgb": "DGB", "chta": "CHTA", "wjk": "WJK", "fix": "FIX", "xec": "XEC", "zec": "ZEC", "grlc": "GRLC"}
 HELIOS_REGIONS = ("us-west", "us-east", "eu-west", "au-south")
 TAIL_BYTES = 131072
-USER_AGENT = "MinerHearth/1.15 (+block notifications)"
+USER_AGENT = "SwarmHub/1.15 (+block notifications)"
+
+
+def _tls_ctx() -> "ssl.SSLContext":
+    """v1.18.1.2: system roots + Mozilla roots (nk_tls), so a root missing from the Windows store doesn't break HTTPS."""
+    try:
+        import nk_tls
+        return nk_tls.client_context()
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
 
 
 def default_range_fetch(url: str, headers: dict, timeout: float = 10.0) -> bytes:
     req = urllib.request.Request(url, headers=dict({"User-Agent": USER_AGENT, "Accept": "application/json"}, **(headers or {})))
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:  # noqa: S310 fixed https host
+        with urllib.request.urlopen(req, timeout=timeout, context=_tls_ctx()) as resp:  # noqa: S310 fixed https host
             return resp.read(TAIL_BYTES + 65536)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise RuntimeError(f"{url}: {exc}") from exc

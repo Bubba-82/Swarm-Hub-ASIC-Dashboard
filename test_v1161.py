@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.16.1: the block alerts' "Share difficulty" is the winning share's own difficulty.
+"""Tests for Swarm Hub v1.16.1: the block alerts' "Share difficulty" is the winning share's own difficulty.
 
 Sources, in order: the pool's block-list entry (HeliosPool "diff"), the miner's last-share difficulty captured
 in the poll that fires the trigger (AxeOS lastSubmittedDiff), and the block hash from the coin's explorer.

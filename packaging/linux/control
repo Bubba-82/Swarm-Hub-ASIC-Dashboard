@@ -1,0 +1,10 @@
+Package: swarm-hub
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Swarm Hub (Discord: bubba_82)
+Section: utils
+Priority: optional
+Replaces: miner-hearth
+Description: Swarm Hub - dashboard and autotuner for home miners
+ Monitors and tunes Bitaxe / NerdQAxe-class miners and watches Antminers on your network.
+ Formerly Miner Hearth. Open http://127.0.0.1:8080 after starting swarm-hub.

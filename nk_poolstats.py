@@ -1,6 +1,6 @@
-"""Miner Hearth v1.18.0: find the mining pool that uses a node, and read its statistics (stdlib only).
+"""Swarm Hub v1.18.0: find the mining pool that uses a node, and read its statistics (stdlib only).
 
-When Node Monitoring watches a Bitcoin-style node, Miner Hearth looks for a ckpool (solo or pooled) that gets
+When Node Monitoring watches a Bitcoin-style node, Swarm Hub looks for a ckpool (solo or pooled) that gets
 its work from that node, so the node card can show the machines mining on it and their total hashrate:
 
 1. Docker: running containers whose image or name looks like ckpool are inspected (read only: ``docker ps``,
@@ -172,7 +172,7 @@ def _strip_json_comments(text: str) -> str:
 
 
 def parse_ckpool_conf(text: str) -> dict[str, Any]:
-    """ckpool.conf (JSON). Keeps only what Miner Hearth needs: never the RPC auth / pass, btcsig or btcaddress."""
+    """ckpool.conf (JSON). Keeps only what Swarm Hub needs: never the RPC auth / pass, btcsig or btcaddress."""
     try:
         d = json.loads(text)
     except ValueError:
@@ -204,12 +204,19 @@ def split_hostport(url: str) -> tuple[str, Optional[int]]:
 BLOCK_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\]]*\].*Solved and confirmed block(?: (\d+))?", re.M)
 
 
+# v1.18.1.7: ckpool logs this on every new block template ("Block hash changed to 0000..."); the last one is the marker
+# Swarm Hub uses to tell whether the pool keeps getting new work from its node.
+BLOCKCHG_RE = re.compile(r"Block hash changed to ([0-9a-fA-F]{16,64})")
+
+
 def parse_blocks(log_tail: str) -> dict[str, Any]:
+    chg = BLOCKCHG_RE.findall(log_tail or "")
+    extra: dict[str, Any] = {"work_marker": chg[-1][-24:], "work_changes": len(chg)} if chg else {}
     found = BLOCK_RE.findall(log_tail or "")
     if not found:
-        return {"blocks_found": 0}
+        return dict({"blocks_found": 0}, **extra)
     ts, height = found[-1]
-    return {"blocks_found": len(found), "last_block_time": ts, "last_block_height": int(height) if height else None}
+    return dict({"blocks_found": len(found), "last_block_time": ts, "last_block_height": int(height) if height else None}, **extra)
 
 
 # ---------------------------------------------------------------------------

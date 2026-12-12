@@ -36,12 +36,19 @@ LEGACY_REQUEST_HEADER = "NonceKeeper"
 LEGACY_INSTALL_DIRNAME = "Nonce Keeper"
 LEGACY_PORTABLE_DIRNAMES = ("miner-autotune", "Nonce Keeper", "NonceKeeper")
 
-NEW_SETTINGS_FILE = "miner_hearth.json"
+NEW_SETTINGS_FILE = "swarm_hub.json"  # v1.19.0: Miner Hearth was renamed Swarm Hub
+HEARTH_SETTINGS_FILE = "miner_hearth.json"
+HEARTH_NAME = "Miner Hearth"
+HEARTH_EXE = "MinerHearth.exe"
+HEARTH_REQUEST_HEADER = "MinerHearth"
+HEARTH_INSTALL_DIRNAME = "Miner Hearth"
+HEARTH_PORTABLE_DIRNAMES = ("miner-hearth", "Miner Hearth", "MinerHearth")
+SWARM_REG_KEY = r"Software\Swarm Hub"
 HEARTH_REG_KEY = r"Software\Miner Hearth"
 MIGRATION_RECORD = "migration.json"
 SKIP_USERDATA = {"updates", "instance.json", "app.lock"}
 SKIP_LOGS = {"app.lock", "instance.json"}
-MARKERS = ("devices.json", NEW_SETTINGS_FILE, LEGACY_SETTINGS_FILE, "saved_pools.json")
+MARKERS = ("devices.json", NEW_SETTINGS_FILE, HEARTH_SETTINGS_FILE, LEGACY_SETTINGS_FILE, "saved_pools.json")
 
 
 def has_own_data(userdata_dir: Path) -> bool:
@@ -51,7 +58,7 @@ def has_own_data(userdata_dir: Path) -> bool:
 
 def _is_old_copy(folder: Path) -> bool:
     ud = Path(folder) / "userdata"
-    return (ud / "devices.json").is_file() or (ud / LEGACY_SETTINGS_FILE).is_file()
+    return (ud / "devices.json").is_file() or (ud / LEGACY_SETTINGS_FILE).is_file() or (ud / HEARTH_SETTINGS_FILE).is_file()
 
 
 def _reg_read(path: str, value: str) -> str:
@@ -72,13 +79,15 @@ def candidate_dirs(home: Path, env: Optional[dict[str, str]] = None,
     env = dict(os.environ) if env is None else env
     rr = reg_read or _reg_read
     out: list[Path] = []
-    for raw in (rr(HEARTH_REG_KEY, "LegacyDataDir"), rr(LEGACY_UNINSTALL_KEY, "InstallLocation"), env.get(LEGACY_HOME_ENV, "")):
+    for raw in (rr(SWARM_REG_KEY, "LegacyDataDir"), rr(HEARTH_REG_KEY, "InstallDir"), rr(HEARTH_REG_KEY, "LegacyDataDir"),
+                rr(LEGACY_UNINSTALL_KEY, "InstallLocation"), env.get(LEGACY_HOME_ENV, "")):
         if raw:
             out.append(Path(raw.strip().strip('"')))
     if env.get("LOCALAPPDATA"):
+        out.append(Path(env["LOCALAPPDATA"]) / "Programs" / HEARTH_INSTALL_DIRNAME)
         out.append(Path(env["LOCALAPPDATA"]) / "Programs" / LEGACY_INSTALL_DIRNAME)
     home = Path(home)
-    for name in LEGACY_PORTABLE_DIRNAMES:
+    for name in HEARTH_PORTABLE_DIRNAMES + LEGACY_PORTABLE_DIRNAMES:
         out.append(home.parent / name)
     seen: list[Path] = []
     for p in out:
@@ -132,7 +141,7 @@ def _merge_config(old_cfg: Path, new_cfg: Path, shipped_cfg: Optional[Path]) -> 
     if comment:
         old["_comment"] = comment
     elif "_comment" in old:
-        old["_comment"] = str(old["_comment"]).replace(LEGACY_NAME, "Miner Hearth")
+        old["_comment"] = str(old["_comment"]).replace(LEGACY_NAME, "Swarm Hub").replace(HEARTH_NAME, "Swarm Hub")
     new_cfg.parent.mkdir(parents=True, exist_ok=True)
     tmp = new_cfg.with_suffix(".tmp")
     tmp.write_text(json.dumps(old, indent=2) + "\n", encoding="utf-8")
@@ -154,7 +163,8 @@ def migrate_userdata(home: Path, shipped_config: Optional[Path] = None, candidat
             src = Path(src)
             if not _is_old_copy(src):
                 continue
-            rec: dict[str, Any] = {"migrated_from": "Nonce Keeper", "source": str(src),
+            old_name = HEARTH_NAME if (src / "userdata" / HEARTH_SETTINGS_FILE).is_file() else "Nonce Keeper"
+            rec: dict[str, Any] = {"migrated_from": old_name, "source": str(src),
                                    "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now if now is not None else time.time())),
                                    "files": {}, "config": False, "note": "The old copy was left exactly as it was."}
             rec["files"]["userdata"] = _copy_tree(src / "userdata", ud, SKIP_USERDATA)
@@ -171,13 +181,17 @@ def migrate_userdata(home: Path, shipped_config: Optional[Path] = None, candidat
 
 
 def ensure_settings_file(userdata_dir: Path) -> bool:
-    """In-place upgrade: copy userdata/nonce_keeper.json to userdata/miner_hearth.json (old file kept)."""
+    """In-place upgrade: copy userdata/miner_hearth.json (Miner Hearth v1.17 - v1.18.x) or, failing that,
+    userdata/nonce_keeper.json to userdata/swarm_hub.json. The old file is kept, so going back still works."""
     ud = Path(userdata_dir)
-    new, old = ud / NEW_SETTINGS_FILE, ud / LEGACY_SETTINGS_FILE
+    new = ud / NEW_SETTINGS_FILE
     try:
-        if not new.exists() and old.is_file():
-            shutil.copy2(old, new)
-            return True
+        if new.exists():
+            return False
+        for old in (ud / HEARTH_SETTINGS_FILE, ud / LEGACY_SETTINGS_FILE):
+            if old.is_file():
+                shutil.copy2(old, new)
+                return True
     except OSError:
         pass
     return False

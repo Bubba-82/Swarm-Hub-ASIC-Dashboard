@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.15.4: persistent, redacted full event / telemetry log.
+"""Tests for Swarm Hub v1.15.4: persistent, redacted full event / telemetry log.
 
 All data here is synthetic (BIP-173 test-vector address, made-up worker / SSID /
 locally-administered MAC, documentation-style IPs).
@@ -64,7 +64,7 @@ class RedactionTests(unittest.TestCase):
     def test_entry_redaction(self):
         e = {"type": "x", "pool_user": POOL_USER, "wifi_ssid": SSID, "ssid": SSID, "mac": MAC,
              "message": f"CGMiner {IP}:4028 summary failed: timed out; mac {MAC}; user {WALLET}.{WORKER} password=hunter22 token: abc123xyz",
-             "path": r"C:\Users\SomePerson\AppData\Local\Programs\Miner Hearth\userdata",
+             "path": r"C:\Users\SomePerson\AppData\Local\Programs\Swarm Hub\userdata",
              "nested": {"stratumUser": POOL_USER, "list": [f"stratum+tcp://{POOL_USER}@pool.example.org:3333"]},
              "has_password": True, "hashrate": 1.23456789}
         out = redact_entry(e)
@@ -378,7 +378,7 @@ class HubIntegrationTests(unittest.TestCase):
             try:
                 raise ValueError("boom")
             except ValueError:
-                log.exception("Miner Hearth poll hook failed for %s", "Miner A")
+                log.exception("Swarm Hub poll hook failed for %s", "Miner A")
             logging.getLogger().setLevel(old_level)
         finally:
             self.hub._stop_eventlog()
@@ -462,7 +462,7 @@ class HubIntegrationTests(unittest.TestCase):
 class ShippedFilesTests(unittest.TestCase):
     def test_version_and_ui(self):
         root = Path(__file__).resolve().parent
-        self.assertEqual((root / "VERSION").read_text().strip(), "1.18.0")
+        self.assertEqual((root / "VERSION").read_text().strip(), "1.19.0")
         import dashboard
         self.assertIn('id="nkSetEventLog"', dashboard.DASHBOARD_HTML)
         self.assertIn("nk115Export", dashboard.DASHBOARD_HTML)

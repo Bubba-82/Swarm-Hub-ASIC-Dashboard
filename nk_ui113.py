@@ -1,4 +1,4 @@
-"""Miner Hearth v1.13 UI enhancements:
+"""Swarm Hub v1.13 UI enhancements:
 - Dual-side (left & right) Y-axis low/high range labels on EVERY chart (sparklines + history charts)
 - Visible-window zoom, series toggles, and dual-unit left/right axes
 - Compatibility capture buttons (per device + arbitrary IP) & Redaction Summary modal

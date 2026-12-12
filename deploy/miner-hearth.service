@@ -1,10 +1,10 @@
-# Miner Hearth headless web edition as a systemd service (no Docker; Python 3.10 or newer, standard library only).
+# Swarm Hub headless web edition as a systemd service (no Docker; Python 3.10 or newer, standard library only).
 #   sudo useradd --system --create-home --home-dir /var/lib/miner-hearth miner-hearth
 #   sudo cp -r <the program folder> /opt/miner-hearth
 #   sudo cp deploy/miner-hearth.service /etc/systemd/system/ && sudo systemctl daemon-reload
 #   sudo systemctl enable --now miner-hearth      then open http://<this-computer>:8080
 [Unit]
-Description=Miner Hearth (headless web dashboard)
+Description=Swarm Hub (headless web dashboard)
 After=network-online.target
 Wants=network-online.target
 

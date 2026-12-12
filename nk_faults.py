@@ -1,4 +1,4 @@
-"""Miner Hearth v1.12 - miner fault flags, plain-English explainers, fault history,
+"""Swarm Hub v1.12 - miner fault flags, plain-English explainers, fault history,
 log parsing, diagnostic redaction and HTTP Digest auth (stdlib only).
 
 Only codes and fields that are documented by the firmware vendors (or their
@@ -339,13 +339,13 @@ CATALOG: dict[str, dict[str, Any]] = {
         "Chip power rail off",
         "Core voltage actual is 0 V (while core voltage is set > 0) or ASIC power/current dropped near 0 W while input voltage is present and mining is not paused.",
         "VR/power-stage thermal shutdown or a latched VREG fault cut the ASIC core power rail (on NerdOCTAxe v1.0.37.1, shutdown and boardError may reset to false after a watchdog reboot).",
-        ["Check Miner Hearth's remembered VR temperature history for a recent overheat spike before power dropped to 0 W.",
+        ["Check Swarm Hub's remembered VR temperature history for a recent overheat spike before power dropped to 0 W.",
          "All-zero ASIC temps alongside ~0 W power confirms the ASIC core rail is off, not just a reporting glitch.",
          "Verify the 12 V / 5 V PSU input rail and VR heatsink airflow, then restart or power-cycle once cool."],
         "nerd_repo"),
     "tuner:sensor_suspect": _e(
         "Suspect temperature sensor reading",
-        "Miner Hearth detected an implausible single-poll temperature jump (> 25 °C) or extreme VR/ASIC split (VR > 105 °C while ASIC < 45 °C).",
+        "Swarm Hub detected an implausible single-poll temperature jump (> 25 °C) or extreme VR/ASIC split (VR > 105 °C while ASIC < 45 °C).",
         "Sensor/ADC glitch, loose thermistor contact, or sudden thermal runaway; the autotuner stepped frequency down safely and blocked upward steps.",
         ["Check live ASIC and VR temperatures and verify fan operation.",
          "Confirm sensor readings stay plausible over several polls before raising frequency."],
@@ -379,7 +379,7 @@ def _fault(key: str, code: str, text: str, source: str, severity: Optional[str] 
         out.update({k: ex[k] for k in ("title", "meaning", "cause", "checks", "guide_label", "guide_url")})
         out["severity"] = severity or ex["severity"]
     else:
-        out.update({"title": f"Unmapped: {str(text)[:120]}", "meaning": "This code/text is not in Miner Hearth's documented list. It is shown exactly as the miner reported it.",
+        out.update({"title": f"Unmapped: {str(text)[:120]}", "meaning": "This code/text is not in Swarm Hub's documented list. It is shown exactly as the miner reported it.",
                     "cause": "", "checks": ["Search the exact text in your firmware's documentation or support forum."], "guide_label": "", "guide_url": ""})
         out["severity"] = severity or "warn"
     return out
@@ -620,13 +620,13 @@ def collect_faults(raw: dict[str, Any], uptime_sec: Optional[float] = None) -> l
             elif vr_t >= 94.0 and not overheat_active:
                 out.append(_fault("axeos:vr_temp_warn", vr_code, f"{vr_comp} >= 94 °C", "AxeOS /api/system/info", component=vr_comp))
 
-    # Miner Hearth suspect-sensor guard fault (injected by tuner)
+    # Swarm Hub suspect-sensor guard fault (injected by tuner)
     if r.get("tuner_sensor_suspect"):
         out.append(_fault(
             "tuner:sensor_suspect",
             "sensor_plausibility",
             str(r["tuner_sensor_suspect"]),
-            "Miner Hearth safety guard",
+            "Swarm Hub safety guard",
             component=str(r.get("tuner_sensor_component") or "temperature sensor"),
         ))
 
@@ -775,7 +775,7 @@ def collect_faults(raw: dict[str, Any], uptime_sec: Optional[float] = None) -> l
         if last_vr_ctx and last_vr_ctx.get("temp_c") is not None:
             vr_when = last_vr_ctx.get("iso") or _fmt_ts_local(last_vr_ctx.get("ts"))
             f_rail["cause"] = (
-                f"Miner Hearth recorded VR overheat ({float(last_vr_ctx['temp_c']):.1f} °C"
+                f"Swarm Hub recorded VR overheat ({float(last_vr_ctx['temp_c']):.1f} °C"
                 + (f" at {vr_when}" if vr_when else "")
                 + ") before the ASIC core rail shut off (latched VREG/power-stage fault; firmware shutdown/boardError flags may clear on watchdog reboot)."
             )
@@ -812,7 +812,7 @@ def collect_faults(raw: dict[str, Any], uptime_sec: Optional[float] = None) -> l
         out.append(_fault(rk, "resetReason", str(rr), "reset reason"))
     reboots_2h = _opt_float(r.get("recent_reboots_2h"))
     if reboots_2h is not None and reboots_2h >= 3:
-        out.append(_fault("reset:loop", "reboots", f"{int(reboots_2h)} restarts in the last 2 hours", "Miner Hearth uptime tracker"))
+        out.append(_fault("reset:loop", "reboots", f"{int(reboots_2h)} restarts in the last 2 hours", "Swarm Hub uptime tracker"))
 
     # --- Antminer / CGMiner (Stock Bitmain + Braiins CGMiner) ---------------
     chains = r.get("chains") if isinstance(r.get("chains"), list) else []
@@ -1256,7 +1256,7 @@ class FaultHistory:
 # Clear / Reset planning (pure; the hub executes)
 # ---------------------------------------------------------------------------
 
-# Actions Miner Hearth may ever send. Factory reset / config reset are deliberately absent.
+# Actions Swarm Hub may ever send. Factory reset / config reset are deliberately absent.
 ALLOWED_ACTIONS = ("axe_clear_overheat", "axe_resume", "restart", "braiins_resume", "braiins_restart", "bitmain_reboot")
 ACTION_LABELS = {
     "axe_clear_overheat": "Clear overheat flag",
@@ -1390,8 +1390,15 @@ _SCRUB = [
     (re.compile(r"\b[13mn2][a-km-zA-HJ-NP-Z1-9]{25,34}\b"), "[address]"),
     (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"), "[email]"),
     (re.compile(r"(stratum\+\w+://)[^@\s/]+@"), r"\1[user]@"),
-    (re.compile(r"\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b"), r"\1.x"),
+    (re.compile(r"\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b"), lambda m: m.group(0) if m.group(0) in app_versions() else m.group(1) + ".x"),
 ]
+
+
+def app_versions() -> set[str]:
+    """v1.18.1.1: test builds have four numbers ("1.18.1.1"), which look like an IPv4 address; never mask them."""
+    import sys
+    m = sys.modules.get("autotune")
+    return {str(v) for v in (getattr(m, "APP_VERSION", ""), getattr(m, "PROGRAM_VERSION", ""), getattr(m, "SHIPPED_VERSION", "")) if v and str(v).count(".") == 3}
 
 
 def scrub_text(s: str) -> str:
@@ -1503,7 +1510,7 @@ def digest_request(method: str, url: str, username: str, password: str, timeout:
     def once(auth: Optional[str]) -> tuple[int, bytes, Any]:
         conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
         try:
-            hdrs = {"User-Agent": "MinerHearth", "Connection": "close"}
+            hdrs = {"User-Agent": "SwarmHub", "Connection": "close"}
             if auth:
                 hdrs["Authorization"] = auth
             conn.request(method, path, headers=hdrs)

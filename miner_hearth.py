@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Miner Hearth feature hub (v1.8 - v1.12, stdlib only).
+"""Swarm Hub feature hub (v1.8 - v1.12, stdlib only).
 
 Adds, on top of the autotune engine and dashboard:
   * block-found detection that only alerts after an explorer confirms the
@@ -48,6 +48,7 @@ import nk_coins
 import nk_eventlog
 import nk_faults
 import nk_extras
+import nk_layout
 import nk_legacy
 import nk_nodes
 import nk_proc
@@ -57,13 +58,23 @@ import nk_net
 import nk_poolfeed
 import nk_pools
 import nk_update
+import nk_userstats
+import nk_ai
+import nk_aiextra
+import nk_testpoints
+import nk_uimap
+import nk_hostpc
+import nk_ops
+import nk_prices  # v1.18.1.8: coin prices (mined coins + top ten by price)
 import nk_sounds
+import nk_schematics
+import nk_wallet  # v1.19.0: wallet balance tracker (manual balances, no addresses)
 
 LOG = logging.getLogger("autotune.minerhearth")
 
-APP_NAME = "Miner Hearth"
+APP_NAME = "Swarm Hub"
 DONATE_ADDRESS = "bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf"
-SETTINGS_FILE_NAME = "miner_hearth.json"
+SETTINGS_FILE_NAME = "swarm_hub.json"  # v1.19.0 (was miner_hearth.json; copied over on first start)
 IS_WINDOWS = os.name == "nt"
 MAX_SOUND_BYTES = 5 * 1024 * 1024
 CURRENCIES = ["USD", "EUR", "GBP", "CAD", "CHF", "AUD", "JPY"]
@@ -94,7 +105,7 @@ def default_app_settings() -> dict[str, Any]:
         "alerts": {
             "cooldown_min": 30,
             "offline": {"enabled": True, "minutes": 3},
-            "hashrate_drop": {"enabled": True, "drop_pct": 30, "baseline_min": 30, "sustain_min": 5},
+            "hashrate_drop": {"enabled": True, "drop_pct": 30, "baseline_min": 30, "sustain_min": 5, "tou_grace_min": 15},
             "fallback_pool": {"enabled": True},
             "no_shares": {"enabled": True, "minutes": 30},
             "pool_rejects": {"enabled": True, "pct": 5.0, "window_min": 30, "min_shares": 10},
@@ -115,7 +126,7 @@ def default_app_settings() -> dict[str, Any]:
             "max_messages_per_hour": 6,
         },
         "power": {"rate_per_kwh": 0.15, "currency": "USD", "include_fees": True},
-        "schedule": {"enabled": False, "windows": []},
+        "schedule": {"enabled": False, "pause_hashrate_alerts": False, "windows": []},
         "lan": {"enabled": False, "port": 8081, "pin": "", "read_only": True, "bind_mode": "all"},
         "firmware": {"check_enabled": True},
         "network": {"enabled": True},
@@ -140,6 +151,18 @@ def default_app_settings() -> dict[str, Any]:
         "eventlog": dict(nk_eventlog.DEFAULTS),
         # --- v1.17.0: node monitoring (opt-in; node credentials live in userdata/nodes.json, never here) ---
         "nodes": nk_node_defaults(),
+        # --- v1.18.1.1 (test build): pool user stats (opt-in; "Other pool" links live in userdata/pool_user_stats.json) ---
+        "userstats": nk_userstats.default_settings(),
+        # --- v1.18.1.2 (test build): read-only AI helper + daily report (off; the API key lives in userdata/ai_secret.json) ---
+        "ai": nk_ai.default_settings(),
+        # --- v1.18.1.4 (test build): "This PC" card (off; GPU via nvidia-smi, optional CPU temp, local nheqminer API) ---
+        "hostpc": nk_hostpc.default_settings(),
+        # --- v1.18.1.7: fleet health & extras (disk / ckpool work, early warnings, TOU prices, internet check, weekly
+        # summary, scheduled backups); everything that sends or fetches is off by default ---
+        "ops": nk_ops.default_settings(),
+        # --- v1.18.1.8: coin prices in the network-stats bar (default BTC only = the old behaviour) ---
+        "prices": nk_prices.default_settings(),
+        "wallet_balances": nk_wallet.default_balances(),
     }
 
 
@@ -307,6 +330,7 @@ def normalize_app_settings(raw: Any) -> dict[str, Any]:
     da["hashrate_drop"]["drop_pct"] = _f(hd.get("drop_pct"), 30, 5, 95)
     da["hashrate_drop"]["baseline_min"] = _f(hd.get("baseline_min"), 30, 5, 720)
     da["hashrate_drop"]["sustain_min"] = _f(hd.get("sustain_min"), 5, 1, 120)
+    da["hashrate_drop"]["tou_grace_min"] = _f(hd.get("tou_grace_min"), 15, 0, 240)
     ns = a.get("no_shares") if isinstance(a.get("no_shares"), dict) else {}
     da["no_shares"]["minutes"] = _f(ns.get("minutes"), 30, 1, 1440)
     da["maintenance"] = nk_grace.normalize_settings(a.get("maintenance"))
@@ -340,6 +364,7 @@ def normalize_app_settings(raw: Any) -> dict[str, Any]:
 
     sc = r.get("schedule") if isinstance(r.get("schedule"), dict) else {}
     d["schedule"]["enabled"] = _b(sc.get("enabled"), False)
+    d["schedule"]["pause_hashrate_alerts"] = _b(sc.get("pause_hashrate_alerts"), False)  # v1.18.1.6, off by default
     wins = []
     for i, w in enumerate(sc.get("windows") or [] if isinstance(sc.get("windows"), list) else []):
         nw = normalize_window(w, i)
@@ -368,6 +393,12 @@ def normalize_app_settings(raw: Any) -> dict[str, Any]:
     _normalize_v19(d, r)
     d["eventlog"] = nk_eventlog.normalize_settings(r.get("eventlog"))
     d["nodes"] = nk_nodes.normalize_settings(r.get("nodes"))
+    d["userstats"] = nk_userstats.normalize_settings(r.get("userstats"))
+    d["ai"] = nk_ai.normalize_settings(r.get("ai"))
+    d["hostpc"] = nk_hostpc.normalize_settings(r.get("hostpc"))
+    d["ops"] = nk_ops.normalize_settings(r.get("ops"))
+    d["prices"] = nk_prices.normalize_settings(r.get("prices"))
+    d["wallet_balances"] = nk_wallet.normalize_balances(r.get("wallet_balances"))
     return d
 
 
@@ -574,6 +605,8 @@ def public_settings(s: dict[str, Any], remote: bool = False) -> dict[str, Any]:
         wh["has_" + k] = bool(wh.get(k))
         if remote:
             wh[k] = ""
+    if remote:  # v1.19.0: personal balances stay on the host PC
+        out["wallet_balances"] = []
     return out
 
 
@@ -1078,6 +1111,14 @@ def _is_on_fallback_pool(reading: Any) -> bool:
     return False
 
 
+def _pos(v: Any) -> Optional[float]:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f > 0 else None
+
+
 class AlertManager:
     """Stateful per-device problem detection with per-(device, kind) cooldowns."""
 
@@ -1117,6 +1158,105 @@ class AlertManager:
         self.last_fired[(name, kind)] = now
         return True
 
+    # --- v1.18.1.6: time-of-use aware hashrate expectations ---------------------------------
+    TOU_NORMAL_KEEP_SEC = 6 * 3600.0
+    TOU_OWN_MIN_SAMPLES = 20
+
+    def tou_status(self, name: str) -> dict[str, Any]:
+        """What the hashrate-drop check compares with right now (for the card tag and the AI facts)."""
+        with self._lock:
+            st = self.dev.get(name) or {}
+            return dict(st.get("tou_status") or {})
+
+    def _tou_expected(self, st: dict[str, Any], sig: tuple) -> tuple[Optional[float], str]:
+        """Expected hashrate under the caps `sig`: the machine's own level from earlier time-of-use periods with the
+        same caps, else its normal (uncapped) level scaled by cap / normal clock or power. (None, "") if unknown."""
+        own = (st.get("tou_base") or {}).get(sig)
+        if own and own[1] >= self.TOU_OWN_MIN_SAMPLES and own[0] > 0:
+            return float(own[0]), "own"
+        norm = [x for x in (st.get("norm") or []) if x[1] and x[1] > 0]
+        if len(norm) < 10:
+            return None, ""
+        import statistics as _stats
+        base = _stats.median(x[1] for x in norm)
+        cap_f, cap_p = sig
+        r = 1.0
+        if cap_f is not None:
+            fs = [x[2] for x in norm if x[2]]
+            if not fs:
+                return None, ""
+            nf = _stats.median(fs)
+            if nf > float(cap_f):
+                r = min(r, float(cap_f) / nf)
+        if cap_p is not None:
+            ps = [x[3] for x in norm if x[3]]
+            if not ps:
+                return None, ""
+            npw = _stats.median(ps)
+            if npw > float(cap_p):
+                r = min(r, float(cap_p) / npw)
+        return base * max(0.02, r), "scaled"
+
+    def _tou_hashrate_check(self, name: str, st: dict[str, Any], settings: dict[str, Any], hd: dict[str, Any], now: float,
+                            sustain: float, in_grace: bool, recent: list[float], span: float, cap_f: Any, cap_p: Any,
+                            hr: Any, fire: Callable[[str], bool], events: list[dict[str, Any]]) -> bool:
+        """True when the time-of-use logic decided (alert, clear or wait); False = use the normal check."""
+        capped = cap_f is not None or cap_p is not None
+        sig = (cap_f, cap_p)
+        if "norm" not in st:
+            st["norm"] = deque(maxlen=1500)
+            st["tou_base"] = {}
+        last = st["hr"][-1] if st["hr"] else None
+        ramp = (not capped) and float(st.get("ramp_until") or 0) > now and st.get("ramp_sig") is not None
+        if not capped and not ramp:
+            st.pop("tou_status", None)
+            if last is not None and last[0] == now and last[1] > 0:
+                st["norm"].append(last)
+            while st["norm"] and st["norm"][0][0] < now - self.TOU_NORMAL_KEEP_SEC:
+                st["norm"].popleft()
+            return False
+        use_sig = sig if capped else st["ramp_sig"]
+        is_tou = bool(st.get("cap_tou", True)) if capped else bool(st.get("ramp_tou", True))
+        sched = settings.get("schedule") if isinstance(settings.get("schedule"), dict) else {}
+        exp, basis = self._tou_expected(st, use_sig)
+        phase = "tou" if capped else "ramp"
+        status = {"phase": phase, "tou": is_tou, "expected_ghs": round(exp, 3) if exp else None, "basis": basis,
+                  "paused": bool(is_tou and sched.get("pause_hashrate_alerts")), "caps": {"max_freq": use_sig[0], "power_w": use_sig[1]}}
+        st["tou_status"] = status
+        if status["paused"]:
+            return True  # Settings > Time-of-Use Schedule > "Pause hashrate-drop alerts during TOU"
+        if not exp:
+            return False  # nothing to compare with yet: the scaled rolling baseline decides (it waits when it can't scale)
+        drop = float(hd.get("drop_pct", 30))
+        limit = exp * (1.0 - drop / 100.0)
+        if capped and in_grace:
+            return True  # the machine is still settling to the new limit
+        if not recent or span < sustain:
+            return True
+        r_avg = sum(recent) / len(recent)
+        if capped and hr is not None and float(hr) >= limit:
+            own = st["tou_base"].get(sig)
+            if own is None:
+                if len(st["tou_base"]) >= 8:
+                    st["tou_base"].pop(next(iter(st["tou_base"])))
+                st["tou_base"][sig] = [float(hr), 1]
+            else:
+                own[0] += (float(hr) - own[0]) * 0.05
+                own[1] += 1
+        if r_avg < limit and max(recent) < limit:
+            if fire("hashrate_drop"):
+                pct = (1.0 - r_avg / exp) * 100.0
+                where = "time-of-use" if is_tou else "quiet-mode"
+                how = ("this machine's own level during earlier time-of-use periods" if basis == "own"
+                       else "baseline scaled to the time-of-use limit")
+                tail = " while it ramps back up after the window" if phase == "ramp" else ""
+                events.append(_event("hashrate_drop", "problem", name, f"{name}: hashrate dropped {pct:.0f}% below the {where} level",
+                                     f"{r_avg:,.1f} GH/s over the last {sustain / 60:.0f} min vs {exp:,.1f} GH/s expected at the "
+                                     f"{where} limit{tail} ({how})."))
+        elif r_avg >= exp * (1.0 - drop / 200.0):
+            self._clear(name, "hashrate_drop")
+        return True
+
     def _clear(self, name: str, kind: str) -> bool:
         st = self._st(name)
         if kind in st["active"]:
@@ -1125,7 +1265,11 @@ class AlertManager:
         return False
 
     def evaluate(self, name: str, reading: Any, settings: dict[str, Any], now: float,
-                 suppress: Optional[Callable[[str], str]] = None) -> list[dict[str, Any]]:
+                 suppress: Optional[Callable[[str], str]] = None,
+                 caps: Optional[dict[str, Any]] = None, tou: Optional[bool] = None) -> list[dict[str, Any]]:
+        """caps (v1.18.1): the limits Swarm Hub itself is applying now (time-of-use / quiet windows):
+        {"max_freq": MHz or None, "power_w": W or None}. The hashrate baseline is scaled down to them.
+        tou (v1.18.1.6): True when a time-of-use window sets the caps (None = treat any caps as time-of-use)."""
         a = settings.get("alerts") or {}
         cooldown = float(a.get("cooldown_min", 30)) * 60.0
         events: list[dict[str, Any]] = []
@@ -1154,26 +1298,76 @@ class AlertManager:
             st["offline_since"] = None
             st["ever_online"] = True
 
-            # Hashrate drop
+            # Hashrate drop (v1.18.1: expected hashrate follows Swarm Hub's own time-of-use / quiet limits)
             hr = getattr(reading, "hashrate", None)
             hd = a.get("hashrate_drop") or {}
+            cap_f = (caps or {}).get("max_freq")
+            cap_p = (caps or {}).get("power_w")
+            sig = (cap_f, cap_p)
+            if "cap_sig" not in st:
+                st["cap_sig"], st["cap_change_ts"] = sig, None
+            elif st["cap_sig"] != sig:
+                prev_sig = st["cap_sig"]
+                st["cap_sig"], st["cap_change_ts"] = sig, now
+                if prev_sig != (None, None) and sig == (None, None):
+                    # v1.18.1.6: the limit just ended; the machine ramps back up during the grace period
+                    st["ramp_sig"] = prev_sig
+                    st["ramp_until"] = now + float(hd.get("tou_grace_min", 15)) * 60.0
+                    st["ramp_tou"] = bool(st.get("cap_tou", True))
+            if sig != (None, None):
+                st["cap_tou"] = True if tou is None else bool(tou)
             if hr is not None and hr >= 0:
-                st["hr"].append((now, float(hr)))
+                st["hr"].append((now, float(hr), _pos(getattr(reading, "frequency", None)) or _pos(getattr(reading, "actual_frequency", None)),
+                                 _pos(getattr(reading, "power", None)) or _pos(getattr(reading, "power_limit_w", None))))
             if hd.get("enabled") and st["hr"]:
                 sustain = float(hd.get("sustain_min", 5)) * 60.0
                 base_win = float(hd.get("baseline_min", 30)) * 60.0
-                recent = [v for t, v in st["hr"] if t >= now - sustain]
-                base = [v for t, v in st["hr"] if now - sustain - base_win <= t < now - sustain]
+                grace = float(hd.get("tou_grace_min", 15)) * 60.0
+                ch = st.get("cap_change_ts")
+                in_grace = ch is not None and now - ch < grace
+                # samples from before a limit change in the comparison window are scaled to the current limit
+                needs_scale = (cap_f is not None or cap_p is not None) and ch is not None and ch > now - sustain - base_win
+
+                def expected(smp: tuple) -> Optional[float]:
+                    v = smp[1]
+                    if not needs_scale:
+                        return v
+                    f = smp[2] if len(smp) > 2 else None
+                    p = smp[3] if len(smp) > 3 else None
+                    r = 1.0
+                    if cap_f is not None:
+                        if f is None:
+                            return None
+                        if f > float(cap_f):
+                            r = min(r, float(cap_f) / f)
+                    if cap_p is not None:
+                        if p is None:
+                            return None
+                        if p > float(cap_p):
+                            r = min(r, float(cap_p) / p)
+                    return v * r
+
+                recent = [smp[1] for smp in st["hr"] if smp[0] >= now - sustain]
+                base_x = [expected(smp) for smp in st["hr"] if now - sustain - base_win <= smp[0] < now - sustain]
+                base = [x for x in base_x if x is not None]
+                scalable = len(base) == len(base_x)
                 span = (now - st["hr"][0][0])
-                if recent and len(base) >= 3 and span >= sustain + base_win * 0.5:
+                # v1.18.1.6: during a time-of-use window (and its ramp grace afterwards) compare with the expected
+                # capped hashrate; the rolling-baseline check below is only the fallback when that isn't known
+                handled = self._tou_hashrate_check(name, st, settings, hd, now, sustain, in_grace, recent, span, cap_f, cap_p,
+                                                   hr, fire, events)
+                if not handled and recent and len(base) >= 3 and span >= sustain + base_win * 0.5:
                     b_avg = sum(base) / len(base)
                     r_avg = sum(recent) / len(recent)
                     limit = b_avg * (1.0 - float(hd.get("drop_pct", 30)) / 100.0)
                     if b_avg > 0 and r_avg < limit and max(recent) < limit:
-                        if fire("hashrate_drop"):
+                        if in_grace or not scalable:
+                            pass  # an intentional limit change is still settling (or can't be scaled): wait
+                        elif fire("hashrate_drop"):
                             pct = (1.0 - r_avg / b_avg) * 100.0
+                            extra = " (baseline scaled to the time-of-use limit)" if needs_scale else ""
                             events.append(_event("hashrate_drop", "problem", name, f"{name}: hashrate dropped {pct:.0f}%",
-                                                 f"{r_avg:,.1f} GH/s over the last {sustain / 60:.0f} min vs {b_avg:,.1f} GH/s baseline."))
+                                                 f"{r_avg:,.1f} GH/s over the last {sustain / 60:.0f} min vs {b_avg:,.1f} GH/s baseline{extra}."))
                     elif b_avg > 0 and r_avg >= b_avg * (1.0 - float(hd.get("drop_pct", 30)) / 200.0):
                         self._clear(name, "hashrate_drop")
                 # prune
@@ -1634,7 +1828,7 @@ class BlockWatcher:
 
     def _heights_to_check(self, c: dict[str, Any], start: int, tip: int) -> list[int]:
         """Blocks around the trigger first, then (v1.15.5) further back to cover the time since the last poll,
-        so a block found while Miner Hearth was closed / the PC slept is still found."""
+        so a block found while Swarm Hub was closed / the PC slept is still found."""
         near = list(range(max(0, start - 1), tip + 1))
         gap = max(0.0, float(c.get("trigger_ts") or 0) - float(c.get("since_ts") or c.get("trigger_ts") or 0))
         back = 0
@@ -2303,11 +2497,11 @@ def _hdr(headers: Any, key: str) -> str:
 
 
 PIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Miner Hearth - PIN</title><style>body{font-family:system-ui,sans-serif;background:#101317;color:#e8edf4;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+<title>Swarm Hub - PIN</title><style>body{font-family:system-ui,sans-serif;background:#101317;color:#e8edf4;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
 form{background:#1a1f27;border:1px solid #2d3643;border-radius:12px;padding:24px;width:min(92vw,340px)}h1{font-size:1.2rem;margin:0 0 12px}input{width:100%;font-size:1.3rem;padding:10px;border-radius:8px;border:1px solid #2d3643;background:#232a35;color:#e8edf4;letter-spacing:.3em}
 button{margin-top:12px;width:100%;padding:10px;font-size:1rem;border-radius:8px;border:0;background:#3ee0b4;color:#06251c;font-weight:700}.e{color:#ff6b6b;font-size:.9rem;min-height:1.2em}</style></head>
 <body><form onsubmit="document.cookie='nk_pin='+encodeURIComponent(document.getElementById('p').value)+'; path=/; max-age=2592000; SameSite=Strict';location.reload();return false;">
-<h1>Miner Hearth</h1><div class="e">__MSG__</div><input id="p" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" autofocus><button type="submit">Unlock</button></form></body></html>"""
+<h1>Swarm Hub</h1><div class="e">__MSG__</div><input id="p" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" autofocus><button type="submit">Unlock</button></form></body></html>"""
 
 
 class AccessGuard:
@@ -2342,9 +2536,14 @@ class AccessGuard:
                 return _json_resp({"ok": False, "error": "clipboard is only available on the host PC"}, 403)
             if lan.get("read_only", True):
                 return _json_resp({"ok": False, "error": "read-only mode: changes are blocked from LAN devices", "read_only": True}, 403)
-            if _hdr(headers, "X-Requested-With") not in ("MinerHearth", nk_legacy.LEGACY_REQUEST_HEADER):
+            if _hdr(headers, "X-Requested-With") not in ("SwarmHub", nk_legacy.HEARTH_REQUEST_HEADER, nk_legacy.LEGACY_REQUEST_HEADER):
                 return _json_resp({"ok": False, "error": "missing X-Requested-With header"}, 403)
         return None
+
+
+def _app_version() -> str:
+    import autotune
+    return str(autotune.APP_VERSION)
 
 
 def _json_resp(data: Any, status: int = 200) -> tuple[int, bytes, str]:
@@ -2463,7 +2662,8 @@ def build_backup(tuner: Any, settings: dict[str, Any], include_passwords: bool =
                 pass
     app = copy.deepcopy(settings) if include_passwords else strip_secrets(settings)
     return {
-        "miner_hearth_backup": 1,
+        "swarm_hub_backup": 1,
+        "miner_hearth_backup": 1,  # so a v1.18 copy can still restore it
         "app_version": autotune.APP_VERSION,
         "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "include_passwords": bool(include_passwords),
@@ -2481,8 +2681,8 @@ def build_backup(tuner: Any, settings: dict[str, Any], include_passwords: bool =
 
 
 def validate_backup(data: Any) -> tuple[bool, str]:
-    if not isinstance(data, dict) or (data.get("miner_hearth_backup") != 1 and data.get(nk_legacy.LEGACY_BACKUP_KEY) != 1):
-        return False, "Not a Miner Hearth backup file"
+    if not isinstance(data, dict) or (data.get("swarm_hub_backup") != 1 and data.get("miner_hearth_backup") != 1 and data.get(nk_legacy.LEGACY_BACKUP_KEY) != 1):
+        return False, "Not a Swarm Hub backup file"
     ud = data.get("userdata")
     if not isinstance(ud, dict) or not isinstance(ud.get("devices", []), list):
         return False, "Backup is missing userdata.devices"
@@ -2653,8 +2853,16 @@ class FeatureHub:
         self.poolfeed_async = True
         # v1.16: live updates
         self.updates = nk_update.UpdateManager(ud, _shipped_version() or "0", clock=clock)
+        self.updates.running_version = _app_version() or self.updates.app_version  # v1.18.1: program + applied update
         _clear_restart_pending(ud)  # v1.17.1: a new process means the restart has happened
         self.pools = nk_pools.PoolLibrary(ud)  # v1.16.2: saved pools (userdata/saved_pools.json)
+        # v1.18.1.1: pool user stats (the pool's view of each address; fetched in the background when turned on)
+        self.userstats = nk_userstats.UserStatsManager(ud, clock=clock)
+        self._userstats_force = False
+        self.ai = nk_ai.AIManager(ud, clock=clock)
+        self.ai_tally = nk_aiextra.AlertTally(ud, clock=clock)  # v1.18.1.6: bounded 7-day alert counts for the AI
+        # v1.18.1.4: "This PC" card (own thread; does nothing until Settings > This PC is turned on)
+        self.hostpc = nk_hostpc.HostPCMonitor(ud, lambda: self.settings.section("hostpc"), self._hostpc_alert, clock=clock)
         # v1.17.0: node monitoring (own thread; off until Settings > Node Monitoring is turned on)
         self.node_monitor = nk_nodes.NodeMonitor(ud, lambda: self.settings.section("nodes"), self._node_event, clock=clock,
                                                  network_height=self._node_net_height,
@@ -2725,6 +2933,32 @@ class FeatureHub:
         self._prev_hooks: dict[str, Any] = {}
         # --- v1.15.5: expected transitions (pool switch, NK restart, maintenance pause) ---
         self.grace = nk_grace.MaintenanceGrace(ud / "maintenance.json" if ud else None, clock=clock, log=self.eventlog.write)
+        # --- v1.18.1.7: fleet health & extras ---
+        self.trends = nk_ops.TrendStore(ud / "trends.json" if ud else None)
+        self.work_watch = nk_ops.WorkWatch()
+        self.helios_net = nk_ops.HeliosNet(clock=clock)
+        self.wan = nk_ops.WanMonitor(lambda: self.settings.section("ops") or nk_ops.default_settings(), self._wan_event, clock=clock)
+        self.repairs = nk_ops.RepairLog(ud / "repair_log.json" if ud else None)
+        self.autobackup = nk_ops.AutoBackup(ud / "backups" if ud else None)
+        # --- v1.18.1.8: coin prices ---
+        self.coin_prices = nk_prices.PriceTracker(lambda url, timeout=10.0: self.fetch(url, timeout),
+                                                  ud / "coin_prices_cache.json" if ud else None, clock=clock)
+        self.ops_early: dict[str, list[dict[str, Any]]] = {}
+        self._early_sent: dict[str, float] = {}
+        self._early_ts = 0.0
+        self._disk_state: dict[str, bool] = {}
+        self._disk_report: list[dict[str, Any]] = []
+        self._disk_ts = 0.0
+        self._cost_cache: dict[str, tuple[float, Any]] = {}
+        self._weekly_cache: Optional[dict[str, Any]] = None
+        self._weekly_ts = 0.0
+        self._ops_state_path = (ud / "ops_state.json") if ud else None
+        raw_os = _load_json(self._ops_state_path) if self._ops_state_path and self._ops_state_path.exists() else None
+        self._ops_state: dict[str, Any] = raw_os if isinstance(raw_os, dict) else {}
+        try:
+            self.eventlog.add_secret(*self.userstats.accounts.secrets())
+        except Exception:  # noqa: BLE001
+            pass
 
     # --- wiring ------------------------------------------------------------
     def attach(self, tuner: Any, shared: Any) -> None:
@@ -2751,8 +2985,21 @@ class FeatureHub:
         if self._thread is None:
             self._thread = threading.Thread(target=self._loop, name="miner-hearth", daemon=True)
             self._thread.start()
+            # v1.18.1.2: pool user stats + daily report on their own short loop (independent of the slower main round)
+            threading.Thread(target=self._light_loop, name="mh-light", daemon=True).start()
         self.node_monitor.start()
+        self.hostpc.start()
+        threading.Thread(target=self._wan_loop, name="mh-wan", daemon=True).start()  # v1.18.1.7 (idle unless turned on)
         return self
+
+    def _wan_loop(self) -> None:
+        time.sleep(3.0)
+        while not self._stop.is_set():
+            try:
+                self.wan.tick()
+            except Exception:
+                LOG.exception("internet check failed")
+            self._stop.wait(5.0)
 
     def stop(self) -> None:
         self._stop.set()
@@ -2761,11 +3008,20 @@ class FeatureHub:
             self.node_monitor.stop()
         except Exception:
             pass
+        try:
+            self.hostpc.stop()
+        except Exception:
+            pass
         self._stop_eventlog()
         try:
             self.long_history.save_all()
+            try:
+                self.ai_tally.save()
+            except Exception:  # noqa: BLE001
+                pass
             self.pool_stats.save()
             self.fault_records.flush_all()
+            self.trends.save()
         except Exception:
             pass
         try:  # never leave a miner with a capped fan when the app closes
@@ -2781,9 +3037,41 @@ class FeatureHub:
             try:
                 self.tick()
             except Exception:
-                LOG.exception("Miner Hearth background task failed")
+                LOG.exception("Swarm Hub background task failed")
             self._wake.wait(20.0)
             self._wake.clear()
+
+    def _light_loop(self) -> None:
+        time.sleep(2.0)
+        while not self._stop.is_set():
+            try:
+                self._light_tick(self.settings.get(), self.clock())
+            except Exception:
+                LOG.exception("Swarm Hub light task failed")
+            self._stop.wait(5.0)
+
+    def _light_tick(self, s: dict[str, Any], now: float, force: bool = False) -> None:
+        lock = self.__dict__.setdefault("_light_lock", threading.Lock())
+        if not lock.acquire(timeout=5.0):
+            return
+        try:
+            self._light_tick_body(s, now, force)
+        finally:
+            lock.release()
+
+    def _light_tick_body(self, s: dict[str, Any], now: float, force: bool = False) -> None:
+        try:  # v1.18.1.2: daily report (plain summary; AI-written when the helper is on and answers)
+            if self.ai.report_due(s["ai"], now):
+                self.ai.run_report_async(self.ai_snapshot, s["ai"], on_done=self._ai_report_done, now=now)
+        except Exception:
+            LOG.exception("daily report scheduling failed")
+        if s["userstats"]["enabled"]:
+            try:
+                f = force or self._userstats_force
+                self._userstats_force = False
+                self.userstats.poll(self._userstats_devices(), s["userstats"], now, force=f)
+            except Exception:
+                LOG.exception("pool user stats failed")
 
     def explorer(self) -> nk_net.ExplorerClient:
         b = self.settings.section("block")
@@ -2793,7 +3081,14 @@ class FeatureHub:
         """One round of background work (network stats, price, block confirmation, firmware)."""
         now = self.clock() if now is None else now
         s = self.settings.get()
+        # v1.18.1.2: pool user stats and the daily report run first and in their own threads, so a slow or failing
+        # step further down (explorers, pool block feed, ...) can never stop them (in v1.18.1.1 they ran last).
+        self._light_tick(s, now, force)
         self._eventlog_tick(s, now)
+        try:
+            self._ops_tick(s, now, force)
+        except Exception:
+            LOG.exception("fleet health round failed")
         if s["network"]["enabled"] and (force or now - self._last_net >= self.NET_REFRESH_SEC):
             self._last_net = now
             ex = self.explorer()
@@ -2821,6 +3116,14 @@ class FeatureHub:
                     self.price = p
         if s["network"]["enabled"] and s["coins"]["fetch_chains"]:
             self.refresh_coin_stats(now, force=force)
+        try:  # v1.18.1.8: more coin prices (only when coins other than BTC are tracked), background thread
+            tracked = s["prices"]["tracked"]
+            self.coin_prices.extra_coins = nk_wallet.WALLET_COINS
+            self.coin_prices.want_extra = bool(s.get("wallet_balances"))
+            if (s["network"]["enabled"] or self.coin_prices.want_extra) and self.coin_prices.due(now, tracked):
+                self.coin_prices.refresh_async(s["power"]["currency"], tracked)
+        except Exception:  # noqa: BLE001
+            LOG.exception("coin prices round failed")
         if s["pools"]["probe_enabled"] and (force or now - self._last_probe >= self.POOL_PROBE_SEC):
             self._last_probe = now
             self.probe_pools(now)
@@ -3031,7 +3334,7 @@ class FeatureHub:
                 if cand.get("status") == "pending" and cand.get("coin") == nk_coins.UNKNOWN and not self._unknown_is_btc(cand):
                     cand["status"] = "possible"
                     cand["resolved_ts"] = now
-                    cand["note"] = ("Miner Hearth doesn't recognise this machine's coin, so no block explorer can confirm it "
+                    cand["note"] = ("Swarm Hub doesn't recognise this machine's coin, so no block explorer can confirm it "
                                     "(unverified). Pick the coin in Settings > Coins to get confirmations.")
                     changed.append(cand)
             self.blocks.save()
@@ -3075,8 +3378,12 @@ class FeatureHub:
                 if "possible" in (c.get("notified") or []):  # the user saw "possible": say what came of it (banner only, no webhook)
                     coin_lbl = self._coin_label(c)
                     hnum = f" #{c['block_height']}" if c.get("block_height") is not None else ""
-                    self.emit(_event("block_unconfirmed", "info", c["device"], f"Block{hnum} from {c['device']} ({coin_lbl}) was not confirmed",
-                                     str(c.get("note") or "No matching block was found on the explorer."), sound=False))
+                    pool_rep = c.get("trigger") == "pool" or bool(c.get("pool_source"))
+                    pw = str(c.get("pool_worker") or "").strip() if pool_rep else ""
+                    self.emit(_event("block_unconfirmed", "info", "" if pool_rep else c["device"], f"Block{hnum}" + (f" (worker {pw})" if pw else "")
+                                     + f" ({coin_lbl}) was not confirmed",
+                                     "\n".join(x for x in (str(c.get("note") or "No matching block was found on the explorer."),
+                                                           nk_ops.avalanche_note(coin_lbl, "unconfirmed")) if x), sound=False))
 
     def _unknown_is_btc(self, c: dict[str, Any]) -> bool:
         """An 'unknown coin' candidate is treated as a possible BTC block only when its share was BTC-sized."""
@@ -3101,6 +3408,635 @@ class FeatureHub:
         if coin == "BTC" and c.get("block_hash"):
             url = url or f"https://mempool.space/block/{c['block_hash']}"
         return url
+
+    # --- v1.18.1.1: pool user stats ---------------------------------------------
+    def _userstats_devices(self) -> list[dict[str, Any]]:
+        """Each machine's active pool (the backup pool while the miner uses it) and its own hashrate."""
+        names = set(self.tuner.states.keys()) if self.tuner is not None and hasattr(self.tuner, "states") else None
+        out = []
+        for name, rec in list(self._pool_users.items()):
+            if names is not None and name not in names:
+                continue
+            snap = self._snap(name)
+            fb = rec.get("using_fallback_stratum") and (rec.get("fallback_pool_url") or rec.get("fallback_pool_user"))
+            url = (rec.get("fallback_pool_url") if fb else rec.get("pool_url")) or snap.get("pool_url") or ""
+            port = rec.get("fallback_pool_port") if fb else rec.get("pool_port")
+            user = (rec.get("fallback_pool_user") if fb else rec.get("pool_user")) or ""
+            hs = snap.get("hashrate_hs") if snap.get("online", True) is not False else None
+            out.append({"name": name, "pool_url": url, "pool_port": port, "pool_user": user, "hashrate_hs": hs})
+        return out
+
+    # --- v1.18.1.2: AI helper / daily report -----------------------------------
+    def ai_snapshot(self) -> dict[str, Any]:
+        """What the AI helper and the daily report read (whitelisted and scrubbed again in nk_ai)."""
+        devs = []
+        sh = self.shared
+        if sh is not None:
+            try:
+                with sh.lock:
+                    devs = [dict(v) for v in sh.snapshots.values()]
+            except Exception:  # noqa: BLE001
+                devs = []
+        with self._lock:
+            events = [dict(e) for e in list(self.events)[-60:]]
+        faults = {}
+        for n, fl in list(self.faults_now.items()):
+            faults[n] = [{"severity": f.get("severity"), "title": f.get("title"), "text": f.get("text")} for f in (fl or [])
+                         if f.get("severity") in {"problem", "warn"}]
+        try:
+            nodes = self.node_monitor.public_status()
+        except Exception:  # noqa: BLE001
+            nodes = {}
+        bests: dict[str, Any] = {}
+        for d in devs:
+            n = str(d.get("name") or "")
+            try:
+                sb = self.session_best.get(n) or {}
+            except Exception:  # noqa: BLE001
+                sb = {}
+            if sb:
+                bests[n] = {k: sb.get(k) for k in ("session_best", "all_time_best", "all_time_ts", "session_start_ts")}
+        out = {"devices": devs, "events": events, "tuning": self.tuning_log.list("", 100), "faults": {k: v for k, v in faults.items() if v},
+               "nodes": nodes, "bests": bests, "version": _app_version(),
+               "fault_keys": {n: [str(f.get("key")) for f in (fl or []) if f.get("key")] for n, fl in list(self.faults_now.items())}}
+        try:
+            out.update(self._ai_snapshot_extra(devs))
+        except Exception:  # noqa: BLE001
+            LOG.exception("AI snapshot extras failed")
+        return out
+
+    def _ai_snapshot_extra(self, devs: list[dict[str, Any]]) -> dict[str, Any]:
+        """v1.18.1.6: settings (no secrets), TOU state, history, alert tally, pool stats, odds - for the AI helper."""
+        s = self.settings.get()
+        now = self.clock()
+        gt = None
+        if self.tuner is not None:
+            try:
+                gt = dict(getattr(getattr(self.tuner, "config", None), "global_tuner", None) or {}) or None
+            except Exception:  # noqa: BLE001
+                gt = None
+        econ: dict[str, Any] = {}
+        hist = []
+        for d in devs:
+            n = str(d.get("name") or "")
+            if not n:
+                continue
+            t = self._card_tou(n, d)
+            d["tou"] = t
+            if t.get("limited"):
+                d["tou_limited"] = True
+                if t.get("expected_ghs") and not t.get("alerts_paused"):
+                    d["tou_expected_ghs"] = t["expected_ghs"]
+            d.setdefault("limits", {k: d.get(k) for k in ("max_freq", "max_voltage_mv", "min_voltage_mv", "asic_target_c", "asic_max_c",
+                                                          "vr_target_c", "vr_max_c", "error_low_pct", "error_high_pct") if d.get(k) is not None})
+            try:  # v1.18.1.8: the same firmware / update info the Fleet health panel shows (forks get no update claim)
+                fwx = self.device_extras(d, s).get("firmware") or {}
+                d["fw_latest"] = fwx.get("latest")
+                d["fw_update"] = bool(fwx.get("update_available"))
+                d["fw_installed_parsed"] = bool(fwx.get("installed_parsed", True))
+                d["fw_check_note"] = fwx.get("check_note", "")
+            except Exception:  # noqa: BLE001
+                pass
+            try:  # v1.18.1.8: the coin this machine mines (for code answers to "which coin is X mining?")
+                d["coin"] = (self.coin_info.get(n) or {}).get("coin") or ""
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                e = self.device_extras(d, s).get("econ") or {}
+                if d.get("online") and e.get("expected_days_to_block"):
+                    econ[n] = {"coin": e.get("coin"), "expected_days_to_block": e.get("expected_days_to_block"), "chance_day": e.get("chance_day")}
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                hist.append(nk_aiextra.history_summary(n, self.long_history.series(n, "7d"), now))
+            except Exception:  # noqa: BLE001
+                pass
+        us: dict[str, Any] = {}
+        try:
+            if s["userstats"]["enabled"]:
+                us = self.userstats.public_status(s["userstats"])
+                for a in us.get("accounts") or []:
+                    a.pop("address", None)  # never needed by the AI
+                us.pop("devices", None)
+        except Exception:  # noqa: BLE001
+            us = {}
+        extra: dict[str, Any] = {}
+        try:  # v1.18.1.7: repair log (history, not the current state) and early warnings
+            extra["repairs"] = self.repairs.ai_lines(lambda t: nk_ai.scrub_text(t, True))
+            ew = [f"- {n}: {w['title']} - {w['message'][:220]}" for n, ws in self.ops_early.items() for w in ws]
+            if ew:
+                extra["early"] = ["Early warnings (slow trends over days, computed by Swarm Hub; not faults yet):"] + ew[:12]
+        except Exception:  # noqa: BLE001
+            pass
+        try:  # v1.18.1.8: tracked coin prices as current data for the AI helper
+            with self._lock:
+                bp = dict(self.price or {})
+            pl = self.coin_prices.ai_lines(s.get("prices") or {}, s["power"]["currency"], bp)
+            if pl:
+                extra["prices"] = pl
+        except Exception:  # noqa: BLE001
+            pass
+        return {"settings_lines": nk_uimap.settings_snapshot(s, gt), "settings_raw": strip_secrets_deep(s), "history": hist,
+                "alert_tally": self.ai_tally.summary(), "userstats": us, "econ": econ, **extra}
+
+    def apply_ai_suggestion(self, sid: str, remote: bool = False) -> dict[str, Any]:
+        """v1.18.1.6: the user clicked Apply on a suggestion card. Same path as a manual change: hub.update_settings
+        (normaliser clamps) or the tuner's per-machine override check (hard limits, NerdOCTAxe opt-in). The tuner keeps
+        its 60 s step interval, temperature gates and the time-of-use cap; this only changes limits / settings."""
+        s = self.settings.get()
+        if remote:
+            return {"ok": False, "error": "Suggestions can only be applied on the Swarm Hub computer itself."}
+        if not s["ai"].get("suggestions"):
+            return {"ok": False, "error": "Suggestion cards are off (Settings → AI helper & daily report)."}
+        it = self.ai.suggestions.take(sid)
+        if not it:
+            return {"ok": False, "error": "This suggestion has expired or was already used. Ask again."}
+        # re-validate against the current settings / machine
+        devmap = {}
+        sh = self.shared
+        if sh is not None:
+            try:
+                with sh.lock:
+                    devmap = {str(k): dict(v) for k, v in sh.snapshots.items()}
+            except Exception:  # noqa: BLE001
+                devmap = {}
+        for d in devmap.values():
+            d.setdefault("limits", {k: d.get(k) for k in nk_aiextra.MACHINE_KEYS if d.get(k) is not None})
+        raw = {"setting": it["path"], "value": it["value"]} if it["type"] == "setting" else {"machine": it["machine"], "change": it["change"]}
+        sug, why = nk_aiextra.validate_suggestion(raw, strip_secrets_deep(s), devmap)
+        if not sug:
+            self.ai.suggestions.finish(sid, "rejected")
+            self.eventlog.write("ai_suggestion_rejected", level="warn", why=why)
+            return {"ok": False, "error": f"Not applied: {why}."}
+        if sug["type"] == "setting":
+            self.update_settings(sug["patch"])
+            self.eventlog.write("ai_suggestion_applied", level="info", setting=sug["path"], old=sug.get("old"), new=sug["value"])
+            self.log_tuning("", "setting", sug.get("old"), sug["value"], f"AI suggestion applied by you: {sug['path']}", "applied", source="ai_suggestion")
+            self.ai.suggestions.finish(sid, "applied")
+            return {"ok": True, "applied": {k: sug[k] for k in ("type", "path", "value", "old", "label", "where")}}
+        if self.tuner is None or not hasattr(self.tuner, "update_device_overrides"):
+            self.ai.suggestions.finish(sid, "rejected")
+            return {"ok": False, "error": "The tuner isn't running."}
+        ok, err, _payload = self.tuner.update_device_overrides(sug["machine"], {"overrides": dict(sug["change"])})
+        if not ok:
+            self.ai.suggestions.finish(sid, "rejected")
+            self.eventlog.write("ai_suggestion_rejected", level="warn", device=sug["machine"], why=err)
+            return {"ok": False, "error": f"Not applied: {err}"}
+        self.eventlog.write("ai_suggestion_applied", level="info", device=sug["machine"], change=sug["change"], old=sug.get("old"))
+        self.log_tuning(sug["machine"], "overrides", sug.get("old"), sug["change"], "AI suggestion applied by you", "applied", source="ai_suggestion")
+        self.ai.suggestions.finish(sid, "applied")
+        return {"ok": True, "applied": {k: sug[k] for k in ("type", "machine", "change", "old", "label", "where")}}
+
+    # --- v1.18.1.7: fleet health & extras -------------------------------------
+    def _wan_event(self, kind: str, level: str, title: str, message: str, sound: bool) -> None:
+        self.emit(_event(kind, level, "", title, message, sound=sound))
+
+    def _device_type(self, name: str) -> str:
+        try:
+            for d in self.tuner.config.devices:
+                if d.name == name:
+                    return str(getattr(d, "type", "") or "")
+        except Exception:  # noqa: BLE001
+            pass
+        return str(self._snap(name).get("type") or "")
+
+    def _trend_sample(self, cfg: Any, reading: Any, s: dict[str, Any], now: float, tinfo: dict[str, Any]) -> None:
+        """Hourly trend buckets for the early warnings. Left out: offline / zero hashrate, the first 30 min after a
+        start, time-of-use and quiet-mode capped readings, and pool switches / restarts (maintenance grace)."""
+        try:
+            if not getattr(reading, "ok", False) or not (getattr(reading, "hashrate", None) or 0) > 0:
+                return
+            up = getattr(reading, "uptime_sec", None)
+            if isinstance(up, (int, float)) and up < 1800:
+                return
+            if tinfo.get("limited") or self._alert_caps(cfg, reading, s, now) is not None:
+                return
+            if self.grace.active(cfg.name, now):
+                return
+            self.trends.add(cfg.name, nk_ops.sample_from_reading(reading), now)
+        except Exception:  # noqa: BLE001
+            LOG.debug("trend sample failed", exc_info=True)
+
+    def _save_ops_state(self) -> None:
+        if self._ops_state_path:
+            try:
+                _write_json_atomic(self._ops_state_path, self._ops_state)
+            except OSError:
+                pass
+
+    def _ops_tick(self, s: dict[str, Any], now: float, force: bool = False) -> None:
+        o = s["ops"]
+        # early warnings (every 15 min)
+        if force or now - self._early_ts >= 900:
+            self._early_ts = now
+            names = list(self.trends.data.keys())
+            out: dict[str, list[dict[str, Any]]] = {}
+            for n in names:
+                t = self._device_type(n)
+                ws = nk_ops.early_warnings(self.trends.hours(n), now, o, is_axe=(t != "antminer"))
+                if ws:
+                    out[n] = ws
+                for w in ws:
+                    key = f"{n}|{w['kind']}"
+                    if o["early"]["notify"] and now - self._early_sent.get(key, 0.0) >= 86400:
+                        self._early_sent[key] = now
+                        self.emit(_event("early_warning", "warn", n, f"{w['title']}: {n}", w["message"], sound=False, early=w["kind"]))
+            self.ops_early = out
+        # disk space (every 5 min)
+        if o["disk"]["enabled"] and (force or now - self._disk_ts >= 300):
+            self._disk_ts = now
+            rep = nk_ops.disk_report(o)
+            self._disk_report = rep
+            for d in rep:
+                key = d["path"]
+                low, was = bool(d.get("low")), self._disk_state.get(key, False)
+                if low and not was:
+                    self.emit(_event("node", "problem", "", f"Low disk space: {d['label']} ({d['path']})",
+                                     f"Only {d['free_gb']} GB ({d['free_pct']} %) free on {d['path']} (warning below {o['disk']['warn_pct']:g} % or "
+                                     f"{o['disk']['warn_gb']:g} GB). A full drive stops a node from syncing.", sound=True))
+                elif was and not low:
+                    self.emit(_event("node", "info", "", f"Disk space OK again: {d['label']}", f"{d['free_gb']} GB ({d['free_pct']} %) free on {d['path']}.", sound=False))
+                self._disk_state[key] = low
+        elif not o["disk"]["enabled"]:
+            self._disk_report, self._disk_state = [], {}
+        # ckpool work (stale template) per node with a detected pool
+        try:
+            st = self.node_monitor.public_status()
+            for n in st.get("nodes") or []:
+                pool = n.get("pool") or {}
+                if not pool.get("found"):
+                    continue
+                m = n.get("metrics") or {}
+                w = self.work_watch.observe(str(n.get("id")), m.get("blocks") if isinstance(m.get("blocks"), int) else None,
+                                            pool.get("work_marker"), pool.get("age_sec"), now, float(o["ckpool_stale_min"]))
+                key = f"work|{n.get('id')}"
+                was = bool(self._disk_state.get(key))
+                if w["state"] == "stale" and not was:
+                    self.emit(_event("node", "problem", "", f"Solo pool not getting new work: {n.get('name')}", "The pool " + w["message"] + ".", sound=True))
+                elif was and w["state"] == "ok":
+                    self.emit(_event("node", "info", "", f"Solo pool getting new work again: {n.get('name')}", w["message"] + ".", sound=False))
+                self._disk_state[key] = w["state"] == "stale"
+                n["work"] = w
+                self._ops_state.setdefault("work", {})[str(n.get("id"))] = w
+        except Exception:  # noqa: BLE001
+            LOG.debug("ckpool work check failed", exc_info=True)
+        # HeliosPool pool-wide network difficulty
+        if (o["helios"]["netdiff"] or o["helios"]["suggest_coins"]) and s["network"]["enabled"]:
+            self.helios_net.refresh_async()
+        # weekly summary
+        if o["weekly"]["notify"] and nk_ops.weekly_due(o, now, float(self._ops_state.get("weekly_sent", 0) or 0)):
+            self._ops_state["weekly_sent"] = now
+            self._save_ops_state()
+            threading.Thread(target=self._send_weekly, args=(now,), name="mh-weekly", daemon=True).start()
+        # scheduled backup
+        if self.autobackup.due(o, now):
+            try:
+                name = self.autobackup.write(self.make_backup(include_passwords=False), int(o["backup"]["keep"]), now)
+                self.eventlog.write("backup_auto", level="info", file=name)
+                LOG.info("Scheduled settings backup written: %s", name)
+            except Exception as exc:  # noqa: BLE001
+                LOG.warning("Scheduled backup failed: %s", exc)
+
+    def make_backup(self, include_passwords: bool = False) -> dict[str, Any]:
+        data = build_backup(self.tuner, self.settings.get(), include_passwords=include_passwords)
+        try:
+            data.setdefault("userdata", {})["repair_log"] = self.repairs.list()
+        except Exception:  # noqa: BLE001
+            pass
+        return data
+
+    def _rates(self, s: dict[str, Any]) -> "nk_ops.Rates":
+        return nk_ops.Rates(s["ops"], s["power"]["rate_per_kwh"], (s.get("schedule") or {}).get("windows") or [])
+
+    def weekly_summary(self, now: Optional[float] = None) -> dict[str, Any]:
+        s = self.settings.get()
+        now = self.clock() if now is None else now
+        names = []
+        try:
+            names = [d.name for d in self.tuner.config.devices] if self.tuner is not None else []
+        except Exception:  # noqa: BLE001
+            names = []
+        names = names or list(self.long_history._data.keys())
+        series = {n: self.long_history.series(n, "7d") for n in names}
+        blocks = [{"ts": c.get("trigger_ts") or c.get("since_ts") or 0, "status": c.get("status"), "announced": "possible" in (c.get("notified") or []),
+                   "orphaned": "orphan" in str(c.get("note") or "").lower()} for c in self.blocks.recent(200)]
+        tally = self.ai_tally.summary() or {}
+        counts: dict[str, int] = {}
+        for _dev, kinds in tally.items():
+            if isinstance(kinds, dict):
+                for k, v in kinds.items():
+                    if isinstance(v, (int, float)):
+                        counts[k] = counts.get(k, 0) + int(v)
+        return nk_ops.weekly_summary(series, blocks, counts, self._rates(s), now, s["power"]["currency"])
+
+    def _send_weekly(self, now: float) -> None:
+        s = self.settings.get()
+        try:
+            w = self.weekly_summary(now)
+            text = w["text"]
+            if s["ops"]["weekly"]["ai_line"] and s["ai"]["enabled"]:
+                try:
+                    line = self.ai._chat_raw(nk_ai.normalize_settings(s["ai"]), [
+                        {"role": "system", "content": "You add ONE short friendly sentence (max 25 words) to a weekly mining summary. "
+                                                      "Use only facts in it; no new numbers; no advice to change settings."},
+                        {"role": "user", "content": text}])
+                    line = re.sub(r"\s+", " ", str(line or "")).strip().split("\n")[0][:220]
+                    if nk_ops.ai_line_ok(line, text):
+                        text += "\nAI: " + line
+                except Exception as exc:  # noqa: BLE001
+                    LOG.info("weekly summary: AI line skipped (%s)", exc.__class__.__name__)
+            self._weekly_cache, self._weekly_ts = dict(w, text=text), now
+            self.emit(_event("weekly_summary", "info", "", f"{APP_NAME} weekly summary", text[:1800], sound=False))
+        except Exception:
+            LOG.exception("weekly summary failed")
+
+    def _ops_payload(self, devices: list[dict[str, Any]], s: dict[str, Any], per: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """Fleet health panel: computed numbers only, no credentials, no addresses."""
+        try:
+            o = s["ops"]
+            now = self.clock()
+            rates = self._rates(s)
+            nd = self.helios_net.values() if (o["helios"]["netdiff"] or o["helios"]["suggest_coins"]) else {}
+            machines = []
+            fleet_coin_hs: dict[str, float] = {}
+            for d in devices:
+                n = str(d.get("name") or "")
+                ex = (per or {}).get(n) or self.device_extras(d, s)
+                coin = ((ex.get("coin") or {}).get("coin")) or "BTC"
+                hs = d.get("hashrate_hs") or ((d.get("hashrate_ghs") or 0) * 1e9) if d.get("online") else None
+                if hs and coin in nk_ops.SHA256_HELIOS.values():
+                    fleet_coin_hs[coin] = fleet_coin_hs.get(coin, 0.0) + float(hs)
+                cc = self._cost_cache.get(n)
+                if not cc or now - cc[0] > 60:
+                    cost = nk_ops.day_cost(self.long_history.series(n, "7d"), now, rates, d.get("power_w") if d.get("online") else None)
+                    self._cost_cache[n] = (now, cost)
+                else:
+                    cost = cc[1]
+                fw = ex.get("firmware") or {}
+                odds = nk_ops.solo_odds(hs, nd[coin]["netdiff"]) if hs and coin in nd else None
+                econ = ex.get("econ") or {}
+                machines.append({"name": n, "online": bool(d.get("online")), "coin": coin,
+                                 "firmware": str(d.get("firmware") or ""), "version": str(d.get("version") or ""),
+                                 "fw_latest": fw.get("latest"), "fw_update": bool(fw.get("update_available")), "fw_url": fw.get("url"),
+                                 "fw_source": fw.get("source_label"), "fw_check_note": fw.get("check_note", ""),
+                                 "cost": cost, "flat_cost_day": econ.get("cost_per_day"),
+                                 "odds": odds, "odds_source": "HeliosPool network difficulty" if odds else ("blockchain explorer" if econ.get("expected_days_to_block") else ""),
+                                 "expected_days": (odds or {}).get("expected_days") or econ.get("expected_days_to_block"),
+                                 "chance_day": (odds or {}).get("chance_day") or econ.get("chance_day"),
+                                 "early": self.ops_early.get(n) or []})
+            coins = []
+            for c, hs in sorted(fleet_coin_hs.items()):
+                od = nk_ops.solo_odds(hs, nd[c]["netdiff"]) if c in nd else None
+                if od:
+                    coins.append({"coin": c, "hashrate_hs": hs, "netdiff": nd[c]["netdiff"], **od})
+            sugg = []
+            if o["helios"]["suggest_coins"] and nd:
+                coin_of = lambda nm: ((self.coin_info.get(nm) or {}).get("coin") or "BTC")  # noqa: E731
+                sugg = nk_ops.coin_suggestions([dict(d, type=self._device_type(str(d.get("name") or "")) or d.get("type")) for d in devices], nd, coin_of)
+            nodes = []
+            ns = self.node_monitor.public_status()
+            for n in ns.get("nodes") or []:
+                m = n.get("metrics") or {}
+                pool = n.get("pool") or {}
+                b, h = m.get("blocks"), m.get("headers")
+                nodes.append({"name": n.get("name"), "coin": n.get("coin"), "kind": n.get("kind"), "ok": n.get("ok"), "error": n.get("error", ""),
+                              "sync_pct": m.get("progress_pct"), "blocks": b, "headers": h, "ibd": m.get("ibd"),
+                              "behind": (h - b) if isinstance(b, int) and isinstance(h, int) else None,
+                              "peers": m.get("peers"), "peers_in": m.get("peers_in"), "peers_out": m.get("peers_out"),
+                              "alerts": n.get("alerts") or [],
+                              "pool": {"found": bool(pool.get("found")), "workers": pool.get("workers"), "hashrate_text": pool.get("hashrate_text"),
+                                       "message": pool.get("message", "")} if pool else None,
+                              "work": (self._ops_state.get("work") or {}).get(str(n.get("id")))})
+            if (self._weekly_cache is None or now - self._weekly_ts > 600):
+                try:
+                    self._weekly_cache, self._weekly_ts = self.weekly_summary(now), now
+                except Exception:  # noqa: BLE001
+                    LOG.debug("weekly summary failed", exc_info=True)
+            return {"machines": machines, "coins": coins, "suggestions": sugg, "nodes": nodes, "nodes_enabled": bool(ns.get("enabled")),
+                    "disks": list(self._disk_report), "wan": self.wan.status(), "rates": rates.describe(), "tou_price": rates.tou,
+                    "tou_note": rates.tou_note, "currency": s["power"]["currency"], "netdiff": nd,
+                    "weekly": self._weekly_cache, "backups": self.autobackup.list()[:20],
+                    "braiins_token": self.userstats.accounts.has("braiins"),
+                    "repairs": {k: len(self.repairs.list(k)) for k in {e["device"] for e in self.repairs.entries}}}
+        except Exception as exc:  # noqa: BLE001
+            LOG.debug("fleet health payload failed", exc_info=True)
+            return {"error": exc.__class__.__name__}
+
+    def _ops_route(self, method: str, route: str, qv: Callable[..., str], payload: Callable[[], Any], remote: bool) -> Optional[tuple[int, bytes, str]]:
+        if method in {"GET", "HEAD"}:
+            if route == "/api/nk/repairs":
+                return _json_resp({"ok": True, "entries": self.repairs.list(qv("device")), "kinds": nk_ops.REPAIR_KINDS})
+            if route == "/api/nk/ops/weekly":
+                return _json_resp({"ok": True, "weekly": self.weekly_summary()})
+            if route == "/api/nk/ops/backup_file":
+                if remote:
+                    return _json_resp({"ok": False, "error": "backups can only be downloaded on the Swarm Hub computer"}, 403)
+                data = self.autobackup.read(qv("name"))
+                if data is None:
+                    return _json_resp({"ok": False, "error": "not found"}, 404)
+                return 200, data, "application/json"
+            return None
+        if method != "POST":
+            return None
+        if remote:
+            return _json_resp({"ok": False, "error": "This can only be changed on the Swarm Hub computer itself."}, 403)
+        p = payload() or {}
+        if route == "/api/nk/repairs/add":
+            try:
+                e = self.repairs.add(p)
+            except ValueError as exc:
+                return _json_resp({"ok": False, "error": str(exc)}, 400)
+            self.eventlog.write("repair_log", device=e["device"], level="info", kind=e["kind"], date=e["date"])
+            return _json_resp({"ok": True, "entry": e, "entries": self.repairs.list(e["device"])})
+        if route == "/api/nk/repairs/delete":
+            ok = self.repairs.delete(str(p.get("id") or ""))
+            return _json_resp({"ok": ok, "entries": self.repairs.list(str(p.get("device") or ""))}, 200 if ok else 404)
+        if route == "/api/nk/ops/backup_now":
+            try:
+                name = self.autobackup.write(self.make_backup(include_passwords=False), int(self.settings.get()["ops"]["backup"]["keep"]))
+            except OSError as exc:
+                return _json_resp({"ok": False, "error": f"could not write the backup ({exc.__class__.__name__})"}, 500)
+            return _json_resp({"ok": True, "file": name, "backups": self.autobackup.list()[:20]})
+        if route == "/api/nk/ops/wan_check":
+            threading.Thread(target=lambda: self.wan.tick(force=True), name="mh-wan-now", daemon=True).start()
+            return _json_resp({"ok": True})
+        if route == "/api/nk/ops/weekly_send":
+            threading.Thread(target=self._send_weekly, args=(self.clock(),), name="mh-weekly", daemon=True).start()
+            return _json_resp({"ok": True})
+        if route == "/api/nk/ops/recheck":
+            self._early_ts = 0.0
+            self._disk_ts = 0.0
+            self._wake.set()
+            return _json_resp({"ok": True})
+        return None
+
+    def _hostpc_alert(self, kind: str, level: str, title: str, message: str, sound: bool = True) -> None:
+        """v1.18.1.4: This PC alerts (GPU hot, local miner offline / back) through the normal alert channels."""
+        self.emit(_event(kind, level, nk_hostpc.HOST_NAME, title, message, sound=sound))
+
+    def _ai_report_done(self, rep: dict[str, Any]) -> None:
+        s = self.settings.get()
+        self.eventlog.write("daily_report", level="info", source=rep.get("source"), note=rep.get("note", ""), chars=len(rep.get("text") or ""))
+        if not s["ai"]["report"]["notify"] or rep.get("manual"):
+            return
+        ev = _event("daily_report", "info", "", f"{APP_NAME} daily report", str(rep.get("text") or "")[:1800], sound=False)
+        if s["webhooks"].get("enabled"):
+            try:
+                self.webhooks.send(s["webhooks"], ev, force=True, on_result=self._webhook_logged)
+            except Exception:
+                LOG.exception("daily report: webhook failed")
+        if s["notifications"].get("desktop_toast"):
+            try:
+                self.notifier.toast(f"{APP_NAME}: daily report", str(rep.get("text") or "").split("\n", 2)[1][:200] if "\n" in str(rep.get("text") or "") else "ready")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _testpoints_route(self, method: str, route: str, qv: Callable[..., str], remote: bool) -> Optional[tuple[int, bytes, str]]:
+        """v1.18.1.9: board test-point tables and guided troubleshooting (read-only; steps and values come from the shipped data)."""
+        if method not in {"GET", "HEAD"}:
+            return None
+        if route == "/api/nk/testpoints":
+            cat = nk_testpoints.catalog()
+            name = qv("device")
+            if name:
+                snap = self.ai_snapshot()
+                dev = next((d for d in snap.get("devices") or [] if str(d.get("name")) == name), None)
+                if dev is None:
+                    return _json_resp({"ok": False, "error": "unknown machine"}, 404)
+                bsel = nk_testpoints.boards_for_device(dev)
+                cat.update(device=name, device_type=dev.get("type"), device_boards=bsel["ids"], board_exact=bsel["exact"], board_why=bsel["why"])
+            return _json_resp(cat)
+        name = qv("device")
+        snap = self.ai_snapshot()
+        s = nk_ai.normalize_settings(self.settings.get()["ai"])
+        ctx = nk_testpoints.make_ctx(snap, name or None, self.ai._tp_ai(s), _app_version())
+        if name and not ctx["dev"]:
+            return _json_resp({"ok": False, "error": "unknown machine"}, 404)
+        gid = qv("guide")
+        if not gid:
+            return _json_resp({"ok": True, "device": name, "guides": nk_testpoints.applicable_guides(ctx), "bitmain_mode": nk_testpoints.bitmain_mode()})
+        res = nk_testpoints.evaluate_guide(gid, ctx)
+        if not res.get("ok"):
+            return _json_resp(res, 404)
+        res["text"] = nk_testpoints.render_result(res)
+        if qv("explain") == "1":  # the AI only explains the finished result; it never supplies values
+            if remote and not s["allow_remote_chat"]:
+                return _json_resp({"ok": False, "error": "The AI helper can only be used on the Swarm Hub computer (Settings → AI helper → allow other devices)."}, 403)
+            expl, note = self.ai.explain_code_answer(res["text"], snap, s) if s["enabled"] else ("", "The AI helper is off (Settings → AI helper).")
+            return _json_resp({"ok": True, "explanation": expl, "note": note})
+        return _json_resp(res)
+
+    def _ai_route(self, method: str, route: str, payload: Callable[[], Any], remote: bool) -> Optional[tuple[int, bytes, str]]:
+        """AI helper: read-only chat + daily reports. Key / test / settings only on this computer."""
+        s = self.settings.get()["ai"]
+        if method in {"GET", "HEAD"}:
+            if route == "/api/nk/ai":
+                return _json_resp({"ok": True, "status": self.ai.public_status(s), "reports": list(reversed(self.ai.reports[-7:])),
+                                   "providers": nk_ai.PROVIDERS})
+            if route == "/api/nk/ai/diagnostics":
+                return _json_resp({"ok": True, "diagnostics": dict(self.ai.last_diag or {})})
+            if route == "/api/nk/ai/notes":
+                return _json_resp({"ok": True, "notes": self.ai.notes.list()})
+            if route == "/api/nk/ai/ui-map":
+                return _json_resp({"ok": True, "entries": [{k: e[k] for k in ("id", "kind", "label", "where", "what", "anchor")} for e in nk_uimap.ENTRIES]})
+            if route == "/api/nk/ai/feedback/export":
+                if remote:
+                    return _json_resp({"ok": False, "error": "Only on the Swarm Hub computer itself."}, 403)
+                return _json_resp({"ok": True, "app": APP_NAME, "exported": datetime.now().astimezone().isoformat(timespec="seconds"),
+                                   "feedback": self.ai.feedback.export()})
+            if route == "/api/nk/ai/models":  # v1.18.1.7: installed Ollama / API models (saved settings)
+                if remote:
+                    return _json_resp({"ok": False, "error": "Only on the Swarm Hub computer itself."}, 403)
+                return _json_resp(self.ai.list_models(s))
+            return None
+        if method != "POST":
+            return None
+        p = payload()
+        if not isinstance(p, dict):
+            p = {}
+        if route == "/api/nk/ai/chat":
+            if remote and not s["allow_remote_chat"]:
+                return _json_resp({"ok": False, "error": "The AI helper can only be used on the Swarm Hub computer (Settings → AI helper → allow other devices)."}, 403)
+            res = self.ai.chat(str(p.get("question") or ""), p.get("history") if isinstance(p.get("history"), list) else [], self.ai_snapshot(), s)
+            self.eventlog.write("ai_chat", level="info" if res.get("ok") else "warn", ok=bool(res.get("ok")), ms=res.get("ms"),
+                                error=res.get("error", ""), remote=remote)
+            return _json_resp(res)
+        if route == "/api/nk/ai/diagnostics/run":  # v1.18.1.4: report built by code; the AI (if on) only explains it
+            if remote and not s["allow_remote_chat"]:
+                return _json_resp({"ok": False, "error": "Diagnostics can only be run on the Swarm Hub computer (Settings → AI helper → allow other devices)."}, 403)
+            diag = self.ai.run_diagnostics_async(self.ai_snapshot(), s, self.hostpc.public_status())
+            self.eventlog.write("diagnostics_run", level="info", issues=diag.get("issues"), remote=remote)
+            return _json_resp({"ok": True, "diagnostics": diag})
+        if route == "/api/nk/ai/report/run":
+            started = self.ai.run_report_async(self.ai_snapshot, s, on_done=self._ai_report_done, manual=True)
+            return _json_resp({"ok": started, **({} if started else {"error": "a report is being made already"})})
+        if route == "/api/nk/ai/quick":  # v1.18.1.6: quick-question buttons
+            if remote and not s["allow_remote_chat"]:
+                return _json_resp({"ok": False, "error": "The AI helper can only be used on the Swarm Hub computer (Settings → AI helper → allow other devices)."}, 403)
+            res = self.ai.quick(str(p.get("id") or ""), self.ai_snapshot(), s)
+            self.eventlog.write("ai_quick", level="info", id=str(p.get("id") or "")[:20], ok=bool(res.get("ok")), source=res.get("source", "ai"))
+            return _json_resp(res)
+        if route == "/api/nk/ai/feedback":
+            if remote and not s["allow_remote_chat"]:
+                return _json_resp({"ok": False, "error": "Only on the Swarm Hub computer itself."}, 403)
+            try:
+                row = self.ai.add_feedback(str(p.get("id") or ""), str(p.get("vote") or ""), str(p.get("comment") or ""))
+            except (KeyError, ValueError) as exc:
+                return _json_resp({"ok": False, "error": str(exc).strip("'\"")}, 400)
+            self.eventlog.write("ai_feedback", level="info", vote=row["vote"])
+            return _json_resp({"ok": True, "counts": self.ai.feedback.counts()})
+        if remote:
+            return _json_resp({"ok": False, "error": "Only on the Swarm Hub computer itself."}, 403)
+        if route == "/api/nk/ai/key":
+            try:
+                self.ai.secret.set(str(p.get("key") or ""))
+            except nk_ai.AIError as exc:
+                return _json_resp({"ok": False, "error": str(exc)}, 400)
+            except OSError as exc:
+                return _json_resp({"ok": False, "error": f"could not save: {exc.__class__.__name__}"}, 500)
+            self.eventlog.write("ai_key_changed", level="info", has_key=self.ai.secret.has())
+            return _json_resp({"ok": True, "has_key": self.ai.secret.has()})
+        if route == "/api/nk/ai/test":
+            cand = dict(s)
+            if isinstance(p.get("settings"), dict):
+                cand.update(p["settings"])
+            return _json_resp(self.ai.test(cand))
+        if route == "/api/nk/ai/models":  # v1.18.1.7: list installed models (form may have an unsaved address)
+            cand = dict(s)
+            if isinstance(p.get("settings"), dict):
+                cand.update(p["settings"])
+            if p.get("provider") in nk_ai.PROVIDERS:
+                cand["provider"] = p["provider"]
+            if p.get("ollama_url"):
+                cand["ollama_url"] = p["ollama_url"]
+            if p.get("openai_base"):
+                cand["openai_base"] = p["openai_base"]
+            return _json_resp(self.ai.list_models(cand))
+        if route == "/api/nk/ai/notes":  # v1.18.1.6: add / edit / delete a note
+            try:
+                if p.get("delete"):
+                    ok = self.ai.notes.delete(str(p.get("id") or ""))
+                    self.eventlog.write("ai_note_deleted", level="info")
+                    return _json_resp({"ok": ok, "notes": self.ai.notes.list()})
+                if p.get("id"):
+                    self.ai.notes.update(str(p["id"]), p.get("text"))
+                else:
+                    self.ai.notes.add(p.get("text"), str(p.get("device") or ""))
+            except KeyError:
+                return _json_resp({"ok": False, "error": "That note doesn't exist any more."}, 404)
+            except ValueError as exc:
+                return _json_resp({"ok": False, "error": str(exc)}, 400)
+            self.eventlog.write("ai_note_saved", level="info")
+            return _json_resp({"ok": True, "notes": self.ai.notes.list()})
+        if route == "/api/nk/ai/suggestion/apply":
+            res = self.apply_ai_suggestion(str(p.get("id") or ""), remote=remote)
+            return _json_resp(res, 200 if res.get("ok") else 400)
+        if route == "/api/nk/ai/suggestion/cancel":
+            it = self.ai.suggestions.cancel(str(p.get("id") or ""))
+            if it:
+                self.eventlog.write("ai_suggestion_dismissed", level="info", kind=it.get("type"))
+            return _json_resp({"ok": bool(it)})
+        return None
 
     # --- v1.15.5: pool-reported blocks -----------------------------------------
     def _pool_watch(self) -> tuple[dict[str, set[str]], dict[tuple[str, str], list[tuple[str, str]]]]:
@@ -3145,12 +4081,15 @@ class FeatureHub:
         for b in blocks:
             devs = devmap.get((b["coin"], nk_poolfeed._norm_addr(b.get("address"))), [])
             w = str(b.get("worker") or "").strip().lower()
-            pick = [n for n, wk in devs if wk and wk.strip().lower() == w] or ([devs[0][0]] if len(devs) == 1 else [])
-            dev = pick[0] if pick else (f"pool worker {b.get('worker')}" if b.get("worker") else "one of your machines")
+            # v1.18.1.5: a block is tied to a machine only when the pool's worker name IS that machine's worker name (this is
+            # internal book-keeping, e.g. to merge with the miner's own report; it is never shown). A worker that matches no
+            # machine (a hashrate rental has its own) is not guessed onto the only machine on that address.
+            pick = [n for n, wk in devs if wk and wk.strip().lower() == w] or ([devs[0][0]] if len(devs) == 1 and not w else [])
+            dev = pick[0] if pick else (f"pool worker {b.get('worker')}" if b.get("worker") else "pool")
             cand, what = self.blocks.attach_pool_block(dev, b, now)
             self._pool_seen[b["key"]] = b["state"]
             try:
-                self.eventlog.write("pool_block", device=dev, level="info", coin=b["coin"], height=b["height"], state=b["state"],
+                self.eventlog.write("pool_block", device="", level="info", coin=b["coin"], height=b["height"], state=b["state"],
                                     pool=b.get("source"), worker=b.get("worker"), block_hash=b.get("hash"))
             except Exception:
                 pass
@@ -3159,8 +4098,11 @@ class FeatureHub:
             if what in ("possible", "confirmed"):
                 self._notify_block(cand, what)
             elif what == "orphaned" and "possible" in (cand.get("notified") or []):
-                self.emit(_event("block_unconfirmed", "info", dev, f"{b['coin']} block {b['height']} from {dev} was orphaned",
-                                 str(cand.get("note") or ""), sound=False))
+                pw = str(b.get("worker") or cand.get("pool_worker") or "").strip()
+                self.emit(_event("block_unconfirmed", "info", "", f"{b['coin']} block {b['height']}"
+                                 + (f" (worker {pw})" if pw else "") + " was orphaned",
+                                 "\n".join(x for x in (str(cand.get("note") or ""), nk_ops.avalanche_note(str(b.get("coin") or ""), "orphaned")) if x),
+                                 sound=False))
         if blocks and self._pool_seen_path:
             if len(self._pool_seen) > 2000:
                 self._pool_seen = dict(list(self._pool_seen.items())[-1500:])
@@ -3196,7 +4138,9 @@ class FeatureHub:
             c["batched"] = True
             self.blocks.save()
             try:
-                self.eventlog.write("block_batched", device=key[0], level="info", coin=coin_lbl, what=what, candidate=c.get("id"),
+                pool_rep = c.get("trigger") == "pool" or bool(c.get("pool_source"))
+                self.eventlog.write("block_batched", device="" if pool_rep else key[0], level="info", coin=coin_lbl, what=what,
+                                    candidate=c.get("id"),
                                     height=c.get("block_height"), limit_per_hour=limit)
             except Exception:
                 pass
@@ -3222,7 +4166,7 @@ class FeatureHub:
             mins = max(1, int(round((now - float(batch["first_ts"])) / 60)))
             title = f"{n} more Block{'s' if n != 1 else ''} Found in the last {'hour' if mins >= 55 else f'{mins} min'}"
             f = batch.get("fields") or {}
-            lines = [f"Machine: {dev}", f"Coin: {coin_lbl}"]
+            lines = [f"Coin: {coin_lbl}"]  # v1.18.1.5: no machine (see _notify_block)
             if f:
                 lines += [f"Payout address: {f.get('payout')}", f"Worker: {f.get('worker')}"]
             if heights:
@@ -3235,7 +4179,9 @@ class FeatureHub:
             if link:
                 lines.append(link)
             msg = "\n".join(lines)
-            ev = _event("block_confirmed" if conf else "block_possible", "block" if conf else "info", dev, title, msg, sound=bool(conf),
+            pool_rep = bool((batch.get("fields") or {}).get("pool_reported"))
+            ev_dev = "" if pool_rep else dev  # v1.18.1.5: pool-reported blocks name no machine
+            ev = _event("block_confirmed" if conf else "block_possible", "block" if conf else "info", ev_dev, title, msg, sound=bool(conf),
                         coin=coin_lbl, batch=n)
             self._blk_sent[key] = [t for t in self._blk_sent.get(key, []) if now - t < 3600] + [now]
             out.append(self.emit(ev))
@@ -3249,9 +4195,12 @@ class FeatureHub:
         pool_user = str(c.get("pool_user") or (self._pool_users.get(dev) or {}).get("pool_user") or "").strip()
         addr, worker = (pool_user.split(".", 1) + [""])[:2] if pool_user else ("", "")
         addr, worker = addr.strip(), worker.strip()
-        if c.get("trigger") == "pool" or c.get("pool_source"):
+        pool_reported = c.get("trigger") == "pool" or bool(c.get("pool_source"))
+        if pool_reported:
             addr = str(c.get("paid_to") or addr)
-            worker = str(c.get("pool_worker") or worker)
+            # v1.18.1.5: exactly the worker name the pool lists for the block (a hashrate rental has its own worker
+            # name); never the worker of a machine Swarm Hub matched by address
+            worker = str(c.get("pool_worker") or "").strip()
         if addr and not nk_coins.address_coins(addr) and not (c.get("pool_source") and c.get("paid_to")):
             payout = f"{addr} (pool account name, not an address)"
         else:
@@ -3259,7 +4208,8 @@ class FeatureHub:
         share, _src = winning_share(c)  # v1.16.1: the winning share only, never the best difficulty
         share_txt = nk_math.format_difficulty(share) if share else "unknown"
         net = float(c.get("network_difficulty") or 0)
-        return {"machine": dev, "coin": coin_lbl, "payout": payout, "worker": worker or "(none)", "share": share_txt,
+        return {"machine": dev, "pool_reported": pool_reported, "coin": coin_lbl, "payout": payout,
+                "worker": worker or ("not reported by the pool" if pool_reported else "(none)"), "share": share_txt,
                 "net": nk_math.format_difficulty(net) if net else "unknown",
                 "height": f" #{c['block_height']}" if c.get("block_height") is not None else ""}
 
@@ -3288,10 +4238,14 @@ class FeatureHub:
         if not self.blocks.mark_notified(str(c.get("id") or ""), what):
             return {"kind": "block_" + what, "duplicate": True}
         dev = str(c.get("device") or "")
+        ev_dev = dev
+        if c.get("trigger") == "pool" or c.get("pool_source"):
+            ev_dev = ""  # v1.18.1.5: a pool-reported block names no machine anywhere (the worker is the pool's own)
         f = self._block_fields(c, "unknown" if unknown else coin_lbl)
         c["share_locked"] = True  # Block Confirmed shows the same share difficulty as Block Found
         self.blocks.save()
-        lines = [f"Machine: {f['machine']}"]
+        # v1.18.1.5: no "Machine:" line - a block can come from a worker that is not one of the machines (hashrate rental)
+        lines = []
         if unknown:
             host = nk_coins.pool_host((self._pool_users.get(dev) or {}).get("pool_url") or self._snap(dev).get("pool_url") or "")
             lines.append(f"Coin: unknown{f' (pool {host})' if host else ''}")
@@ -3304,17 +4258,19 @@ class FeatureHub:
             lines.append(f"Confirmed on the {coin_lbl} blockchain.")
             if url:
                 lines.append(url)
-            ev = _event("block_confirmed", "block", dev, f"Block Confirmed{f['height']}", "\n".join(lines),
+            ev = _event("block_confirmed", "block", ev_dev, f"Block Confirmed{f['height']}", "\n".join(lines),
                         block_height=c.get("block_height"), block_hash=c.get("block_hash"), coin=coin_lbl, candidate=c.get("id"))
         else:
             if unknown:
-                lines.append("Miner Hearth doesn't recognise this coin, so it can't be confirmed on a blockchain. "
+                lines.append("Swarm Hub doesn't recognise this coin, so it can't be confirmed on a blockchain. "
                              "Pick the coin in Settings > Coins to get Block Confirmed alerts.")
             elif c.get("pool_confirmed"):
                 lines.append(f"{c.get('pool_source') or 'The pool'} lists this block as confirmed; Block Confirmed follows when the blockchain shows it.")
+            if nk_ops.avalanche_note(coin_lbl, "possible"):  # v1.18.1.7
+                lines.append(nk_ops.avalanche_note(coin_lbl, "possible"))
             if url:
                 lines.append(url)
-            ev = _event("block_possible", "info", dev, f"Block Found{f['height']}", "\n".join(lines),
+            ev = _event("block_possible", "info", ev_dev, f"Block Found{f['height']}", "\n".join(lines),
                         sound=False, coin=nk_coins.UNKNOWN if unknown else coin_lbl, candidate=c.get("id"),
                         block_height=c.get("block_height"))
         return self.emit(ev)
@@ -3403,9 +4359,20 @@ class FeatureHub:
             self.grace.note_suppressed(dev, str(ev.get("kind")), why, str(ev.get("title") or ""))
             ev = dict(ev, suppressed=why)
             return ev
+        try:  # v1.18.1.7: one "Internet down" event instead of a pool alert per machine
+            if self.wan.hold(ev):
+                self.eventlog.write("alert_held", device=dev, level="info", kind=ev.get("kind"), title=ev.get("title"), note="held: internet / network outage")
+                return dict(ev, suppressed="internet_down")
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             self.events.append(ev)
         self.eventlog.alert(ev)
+        if dev and ev.get("level") in {"problem", "warn"} and not ev.get("test"):
+            try:
+                self.ai_tally.add(dev, str(ev.get("kind") or "alert"), self.clock())
+            except Exception:  # noqa: BLE001
+                pass
         lvl = logging.WARNING if ev["level"] in {"problem", "block"} else logging.INFO
         LOG.log(lvl, "ALERT %s: %s — %s", ev["kind"], ev["title"], ev["message"], extra={"nk_eventlog_skip": True})
         if ev.get("sound") and s["notifications"].get("desktop_toast") and ev["level"] in {"block", "problem"}:
@@ -3437,30 +4404,36 @@ class FeatureHub:
         try:
             out += self._grace_poll(cfg, reading, now, s)
         except Exception:
-            LOG.exception("Miner Hearth maintenance-grace hook failed for %s", getattr(cfg, "name", "?"))
+            LOG.exception("Swarm Hub maintenance-grace hook failed for %s", getattr(cfg, "name", "?"))
         try:
             self._pool_users[cfg.name] = {
                 "pool_user": str(getattr(reading, "pool_user", "") or "").strip(),
                 "fallback_pool_user": str(getattr(reading, "fallback_pool_user", "") or "").strip(),
                 "using_fallback_stratum": bool(getattr(reading, "using_fallback_stratum", False)),
                 "pool_url": str(getattr(reading, "pool_url", "") or "").strip(),
+                "pool_port": getattr(reading, "pool_port", None),
+                "fallback_pool_url": str(getattr(reading, "fallback_pool_url", "") or "").strip(),
+                "fallback_pool_port": getattr(reading, "fallback_pool_port", None),
             }
         except Exception:
             pass
         try:
             out += self._on_poll_v110(cfg, reading, now, s)
         except Exception:
-            LOG.exception("Miner Hearth v1.10 fault hook failed for %s", getattr(cfg, "name", "?"))
+            LOG.exception("Swarm Hub v1.10 fault hook failed for %s", getattr(cfg, "name", "?"))
         try:
             out += self._on_poll_v19(cfg, reading, now, state, s)
             coin = (self.coin_info.get(cfg.name) or {}).get("coin") or "BTC"
         except Exception:
-            LOG.exception("Miner Hearth v1.9 poll hook failed for %s", getattr(cfg, "name", "?"))
+            LOG.exception("Swarm Hub v1.9 poll hook failed for %s", getattr(cfg, "name", "?"))
         try:
             if getattr(reading, "ok", False):
                 hottest = max(reading.asic_temps) if getattr(reading, "asic_temps", None) else reading.asic_temp
                 self.long_history.record(cfg.name, now, reading.hashrate, hottest, reading.vr_temp, reading.power)
-            for ev in self.alerts.evaluate(cfg.name, reading, s, now, suppress=lambda k, _n=cfg.name: self._suppressed(_n, k, now)):
+            _tinfo = self._tou_now(cfg, reading, s, now)
+            self._trend_sample(cfg, reading, s, now, _tinfo)
+            for ev in self.alerts.evaluate(cfg.name, reading, s, now, suppress=lambda k, _n=cfg.name: self._suppressed(_n, k, now),
+                                           caps=self._alert_caps(cfg, reading, s, now), tou=bool(_tinfo.get("limited"))):
                 out.append(self.emit(ev))
             if s["block"]["enabled"] and getattr(reading, "ok", False):
                 diffs = {f: getattr(reading, f, None) for f in DIFF_FIELDS}
@@ -3487,11 +4460,68 @@ class FeatureHub:
                     self._last_cand = 0.0
                     self._wake.set()
         except Exception:
-            LOG.exception("Miner Hearth poll hook failed for %s", getattr(cfg, "name", "?"))
+            LOG.exception("Swarm Hub poll hook failed for %s", getattr(cfg, "name", "?"))
         self._eventlog_poll(cfg, reading, now, state, active_before)
         return out
 
     # --- v1.15.5: expected transitions / maintenance grace ------------------------
+    def _tou_now(self, cfg: Any, reading: Any, s: dict[str, Any], now: float) -> dict[str, Any]:
+        """v1.18.1.6: is a time-of-use window limiting this machine right now? Kept for the "TOU limited" card tag
+        and the AI facts. Only counts when the cap really applies to the machine (frequency cap on machines Miner
+        Hearth tunes, power target on Antminers with Braiins power control)."""
+        info: dict[str, Any] = {"limited": False}
+        try:
+            aliases = [x for x in (str(getattr(reading, "hostname", "") or "").strip(), str(getattr(cfg, "ip", "") or "").strip()) if x] or None
+            lim = schedule_limits(s, cfg.name, now, aliases=aliases) or {}
+            import autotune
+            tunable = bool(autotune.is_tunable(cfg)) if hasattr(autotune, "is_tunable") else getattr(cfg, "type", "") != "antminer"
+            f = lim.get("max_freq") if tunable else None
+            pw = lim.get("bos_power_target_w") if (getattr(cfg, "type", "") == "antminer" and getattr(cfg, "bos_power_mgmt", False)) else None
+            if f is not None or pw is not None:
+                info = {"limited": True, "windows": list(lim.get("windows") or []), "until": lim.get("until"),
+                        "max_freq": f, "power_w": pw, "cap_text": _format_cap_parts(f, pw)}
+        except Exception:
+            info = {"limited": False}
+        with self._lock:
+            if not hasattr(self, "_tou_tags"):
+                self._tou_tags = {}
+            self._tou_tags[cfg.name] = info
+        return info
+
+    def tou_tag(self, name: str) -> dict[str, Any]:
+        """Card tag + AI facts: limited now, the cap, until when, and what the hashrate is compared with."""
+        info = dict((getattr(self, "_tou_tags", {}) or {}).get(name) or {"limited": False})
+        st = self.alerts.tou_status(name)
+        if st:
+            info["alert_phase"] = st.get("phase")
+            info["expected_ghs"] = st.get("expected_ghs")
+            info["expected_basis"] = st.get("basis")
+            info["alerts_paused"] = bool(st.get("paused"))
+        if info.get("limited"):
+            info["label"] = "TOU limited"
+        elif st.get("phase") == "ramp":
+            info["label"] = "TOU ramp-up"
+        return info
+
+    def _alert_caps(self, cfg: Any, reading: Any, s: dict[str, Any], now: float) -> Optional[dict[str, Any]]:
+        """v1.18.1: limits Swarm Hub applies to this machine right now (time-of-use and quiet windows), used to
+        scale the expected hashrate. A frequency cap counts for machines Swarm Hub tunes (AxeOS); a power
+        cap for Antminers with Braiins power control on."""
+        try:
+            aliases = [x for x in (str(getattr(reading, "hostname", "") or "").strip(), str(getattr(cfg, "ip", "") or "").strip()) if x] or None
+            lim = schedule_limits(s, cfg.name, now, aliases=aliases) or {}
+            q = quiet_limits(s, cfg.name, now, aliases=aliases) or {}
+            f = [v for v in (lim.get("max_freq"), q.get("max_freq")) if v is not None]
+            import autotune
+            tunable = bool(autotune.is_tunable(cfg)) if hasattr(autotune, "is_tunable") else getattr(cfg, "type", "") != "antminer"
+            max_freq = min(f) if (f and tunable) else None
+            power = lim.get("bos_power_target_w") if (getattr(cfg, "type", "") == "antminer" and getattr(cfg, "bos_power_mgmt", False)) else None
+            if max_freq is None and power is None:
+                return None
+            return {"max_freq": float(max_freq) if max_freq is not None else None, "power_w": float(power) if power is not None else None}
+        except Exception:
+            return None
+
     def _suppressed(self, name: str, kind: str, now: float) -> str:
         why = self.grace.suppress_alert(name, kind, now)
         if why:
@@ -3511,7 +4541,7 @@ class FeatureHub:
             pass
 
     def expect_transition(self, name: str, kind: str, reason: str) -> None:
-        """Called just before Miner Hearth itself restarts or reconfigures a miner."""
+        """Called just before Swarm Hub itself restarts or reconfigures a miner."""
         try:
             g = self.grace.expect(name, kind, reason, self.settings.get()["alerts"]["maintenance"], self.clock())
             if g is not None:
@@ -3868,6 +4898,9 @@ class FeatureHub:
             s["coins"]["overrides"] = ov
             self.settings.replace(s)
         self.long_history.rename(old, new)
+        self.trends.rename(old, new)
+        self.repairs.rename(old, new)
+        self.ai_tally.rename(old, new)
         self.grace.rename(old, new)
         self.eventlog.rename(old, new)
         self.tuning_log.rename(old, new)
@@ -3889,6 +4922,9 @@ class FeatureHub:
             s["coins"]["overrides"] = ov
             self.settings.replace(s)
         self.long_history.remove(name)
+        self.trends.remove(name)
+        self.ops_early.pop(name, None)
+        self.ai_tally.remove(name)
         self.grace.remove(name)
         self.eventlog.write("device_removed", device=name, note="machine removed; its earlier log entries are kept")
         self.eventlog.forget(name)
@@ -4028,8 +5064,16 @@ class FeatureHub:
         econ["coin"] = coin
         econ["algorithm"] = algo
         fw: dict[str, Any] = {}
-        src = nk_net.firmware_source_for(str(d.get("type") or ""), str(d.get("firmware") or ""), str(d.get("model") or ""), str(d.get("version") or ""))
+        fork = None
+        src = nk_net.firmware_source_for(str(d.get("type") or ""), str(d.get("firmware") or ""), str(d.get("model") or ""), str(d.get("version") or ""),
+                                         str(d.get("firmware_note") or ""))
         latest = (self.firmware.get("latest") or {}).get(src) if src else None
+        fork = nk_net.firmware_fork(str(d.get("firmware") or ""), str(d.get("model") or ""), str(d.get("version") or ""), str(d.get("firmware_note") or ""))
+        if not src and fork:  # v1.18.1.8: a fork (HexOS ...) is never compared with the stock release
+            fw = {"source": None, "fork": fork, "check_note": f"update check not available for {fork}"}
+        elif not src and nk_net.unknown_firmware_fork(
+                str(d.get("firmware") or ""), str(d.get("version") or ""), str(d.get("firmware_note") or "")):
+            fw = {"source": None, "fork": "unknown", "check_note": "update check not available (unknown firmware fork)"}
         if latest:
             dev_ver_text = str(d.get("version") or "")
             dv = nk_net.braiins_release_from_text(dev_ver_text + " " + str(d.get("firmware_note") or "")) if src == "braiins" else nk_net.parse_version_tuple(dev_ver_text)
@@ -4046,6 +5090,10 @@ class FeatureHub:
         lim = schedule_limits(s, name, self.clock(), aliases=aliases)
         now = self.clock()
         sb = self.session_best.get(name)
+        if sb:  # v1.18.1.3: only what the card shows (no pool keys / user names)
+            sb = {k: sb.get(k) for k in ("session_best", "all_time_best", "all_time_ts", "session_start_ts", "tracking_since", "source",
+                                         "pool_source", "pool_switched", "switch_ts", "boot_ts", "since_boot_best")}
+            sb["session_from"] = "pool_switch" if sb.get("switch_ts") and sb.get("boot_ts") and float(sb["switch_ts"]) > float(sb["boot_ts"]) else "boot"
         wear = self.chip_health.wear(name, float(s["chip_health"]["wear_mv"]), int(s["chip_health"]["min_days"])) if s["chip_health"]["enabled"] else None
         q = quiet_limits(s, name, now)
         amb = self.ambient.get(name)
@@ -4057,7 +5105,13 @@ class FeatureHub:
                 "session_best": sb, "pool_health": self.pool_info.get(name), "ambient": amb,
                 "chip_health": dict(self.chip_health.summary(name), wear=wear) if s["chip_health"]["enabled"] else None,
                 "quiet": q, "restart": self._restart_note.get(name), "faults": self.fault_payload(d, s),
-                "maintenance": self.grace.card_info(name)}
+                "maintenance": self.grace.card_info(name), "tou": self._card_tou(name, d)}
+
+    def _card_tou(self, name: str, d: dict[str, Any]) -> dict[str, Any]:
+        t = self.tou_tag(name)
+        if not t.get("limited") and d.get("bos_tou_active"):
+            t.update({"limited": True, "label": "TOU limited", "cap_text": "Braiins power target (time-of-use)"})
+        return t
 
     def coins_payload(self, devices: list[dict[str, Any]], s: dict[str, Any]) -> list[dict[str, Any]]:
         groups: dict[str, dict[str, Any]] = {}
@@ -4102,6 +5156,55 @@ class FeatureHub:
             out.append(g)
         return out
 
+    def _coin_prices_payload(self, s: dict[str, Any], price: Optional[dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return self.coin_prices.payload(s.get("prices") or {}, s["power"]["currency"], price)
+        except Exception:  # noqa: BLE001
+            LOG.exception("coin prices payload failed")
+            return {}
+
+    def wallet_payload(self, s: dict[str, Any], price: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """v1.19.0: the wallet balance tracker, valued at the live prices in the Power Cost currency."""
+        try:
+            cur = s["power"]["currency"]
+            with self.coin_prices._lock:
+                d = dict(self.coin_prices.data)
+            prices = d.get("prices") if str(d.get("currency") or "").upper() == cur.upper() else {}
+            btc = None
+            if price is None:
+                with self._lock:
+                    price = dict(self.price)
+            if price and price.get("price") and str(price.get("currency") or "USD").upper() == cur.upper():
+                btc = float(price["price"])
+            top = d.get("top") or nk_prices.FALLBACK_TOP
+            choices = nk_wallet.coin_choices(nk_prices.selectable(top))
+            out = nk_wallet.valuation(s.get("wallet_balances") or [], prices or {}, cur, btc, choices)
+            out["choices"] = [{"symbol": c["symbol"], "name": c["name"], "priced": bool(c.get("cg"))} for c in choices]
+            out["updated_ts"] = d.get("updated_ts")
+            out["error"] = d.get("error", "")
+            return out
+        except Exception:  # noqa: BLE001
+            LOG.exception("wallet payload failed")
+            return {"rows": [], "total": 0, "currency": "USD", "coins": 0, "row_count": 0, "choices": []}
+
+    def _wallet_route(self, method: str, payload: Callable[[], Any], remote: bool) -> tuple[int, bytes, str]:
+        s = self.settings.get()
+        if method in {"GET", "HEAD"}:
+            if remote:
+                return _json_resp({"ok": False, "error": "wallet balances are only shown on the host PC"}, 403)
+            return _json_resp({"ok": True, "wallet": self.wallet_payload(s)})
+        if method != "POST":
+            return _json_resp({"ok": False, "error": "method not allowed"}, 405)
+        if remote and s["lan"].get("read_only", True):
+            return _json_resp({"ok": False, "error": "wallet balances can only be changed on the host PC (LAN access is read-only)"}, 403)
+        p = payload() or {}
+        ok, err, rows = nk_wallet.validate_balances(p.get("balances"))
+        if not ok:
+            return _json_resp({"ok": False, "error": err}, 400)
+        new = self.settings.update({"wallet_balances": rows})
+        self._wake.set()
+        return _json_resp({"ok": True, "wallet": self.wallet_payload(new)})
+
     def status_payload(self, devices: list[dict[str, Any]], remote: bool = False) -> dict[str, Any]:
         s = self.settings.get()
         per: dict[str, Any] = {}
@@ -4128,6 +5231,9 @@ class FeatureHub:
             "donate_address": DONATE_ADDRESS,
             "network": net,
             "price": price,
+            "coin_prices": self._coin_prices_payload(s, price),
+            "wallet": self.wallet_payload(s, price) if not remote else {"rows": [], "total": 0, "coins": 0, "row_count": 0,
+                                                                        "currency": s["power"]["currency"], "choices": [], "remote_hidden": True},
             "avg_fees_sats": self.avg_fees,
             "fleet_econ": fleet,
             "devices": per,
@@ -4143,10 +5249,15 @@ class FeatureHub:
             "coin_list": [{"id": k, "label": v["label"]} for k, v in nk_coins.COINS.items()],
             "pools": self.pool_stats.summary(self.clock()),
             "nodes": self.node_monitor.public_status(),
+            "userstats": self.userstats.public_status(s["userstats"], remote=remote),
+            "ai": self.ai.public_status(s["ai"]),
+            "hostpc": self.hostpc.public_status(),
+            "ops": self._ops_payload(devices, s, per),
             "webhook_last": dict(self.webhooks.last),
             "fault_history": self.fault_history.list("", 60),
             "layout_keys": {"card_fields": nk_extras.CARD_FIELD_KEYS, "summary_fields": nk_extras.SUMMARY_FIELD_KEYS,
-                            "sections": nk_extras.SECTION_KEYS, "section_labels": nk_extras.SECTION_LABELS},
+                            "sections": nk_extras.SECTION_KEYS, "section_labels": nk_extras.SECTION_LABELS,
+                            "panels": nk_layout.public_panels()},
         }
 
     # --- sounds -----------------------------------------------------------
@@ -4182,12 +5293,18 @@ class FeatureHub:
                 patch[sec][key] = (old.get(sec) or {}).get(key, "")
         for sec in ("layout",):  # lists are replaced, not merged
             if isinstance(patch.get(sec), dict):
-                merged = dict(old.get(sec) or {})
-                merged.update(patch[sec])
+                merged = copy.deepcopy(old.get(sec) or {})
+                for lk, lv in patch[sec].items():  # v1.18.1.8: whole keys (lists and the panels / hidden_fields maps) are replaced
+                    merged[lk] = lv
                 patch[sec] = merged
         new = self.settings.update(patch)
         if new.get("nodes") != old.get("nodes"):
             self.node_monitor.wake()
+        if new.get("hostpc") != old.get("hostpc"):
+            self.hostpc.wake()
+        if new.get("userstats") != old.get("userstats"):
+            self._userstats_force = bool(new["userstats"]["enabled"])
+            self._wake.set()
         try:
             self.eventlog.configure(new.get("eventlog"))
             self.eventlog.settings_changed(strip_secrets_deep(old), strip_secrets_deep(new))
@@ -4291,6 +5408,58 @@ class FeatureHub:
         except (TypeError, ValueError):
             return None
 
+    def _userstats_route(self, method: str, route: str, payload: Callable[[], Any], remote: bool) -> Optional[tuple[int, bytes, str]]:
+        """Pool user stats: status for everyone; "Other pool" links are added / changed / tested on this computer only."""
+        us = self.userstats
+        if method in {"GET", "HEAD"}:
+            if route == "/api/nk/userstats":
+                return _json_resp({"ok": True, "status": us.public_status(self.settings.get()["userstats"], remote=remote),
+                                   "custom": us.store.public(remote=remote), "adapters": nk_userstats.adapter_list(),
+                                   "formats": nk_userstats.FORMAT_LABELS, "fields": list(nk_userstats.MAP_FIELDS),
+                                   "error": us.store.load_error, "braiins_token": us.accounts.has("braiins")})
+            return None
+        if method != "POST":
+            return None
+        if route == "/api/nk/userstats/refresh":
+            self._userstats_force = True
+            self._wake.set()
+            return _json_resp({"ok": True})
+        if remote:
+            return _json_resp({"ok": False, "error": "Other pools can only be added or changed on the Swarm Hub computer itself."}, 403)
+        if route == "/api/nk/userstats/braiins_token":  # v1.18.1.7: stored on this computer only; never sent back
+            p = payload() or {}
+            us.accounts.set_token("braiins", str(p.get("token") or "") if not p.get("clear") else "")
+            self.eventlog.add_secret(*us.accounts.secrets())
+            self.eventlog.write("userstats_token", level="info", pool="braiins", set=us.accounts.has("braiins"))
+            self._userstats_force = True
+            return _json_resp({"ok": True, "braiins_token": us.accounts.has("braiins")})
+        if route == "/api/nk/userstats/check":  # v1.18.1.2: "Test pool connections" (no address is sent)
+            res = us.check_connections()
+            self.eventlog.write("userstats_connection_test", level="info" if res["all_ok"] else "warn",
+                                results=[{k: r.get(k) for k in ("pool", "host", "ok", "result")} for r in res["results"]], tls=res.get("tls"))
+            return _json_resp(res)
+        p = payload()
+        if not isinstance(p, dict):
+            return _json_resp({"ok": False, "error": "expected a JSON object"}, 400)
+        try:
+            if route == "/api/nk/userstats/custom/save":
+                ent = us.store.upsert(p)
+                self.eventlog.write("userstats_custom_saved", level="info", pool=ent["name"], match_host=ent["match_host"])
+                self._userstats_force = True
+                self._wake.set()
+                return _json_resp({"ok": True, "entry": us.store.public()[[e["id"] for e in us.store.entries].index(ent["id"])],
+                                   "custom": us.store.public()})
+            if route == "/api/nk/userstats/custom/delete":
+                ok = us.store.delete(str(p.get("id") or ""))
+                return _json_resp({"ok": ok, "custom": us.store.public(), **({} if ok else {"error": "not found"})}, 200 if ok else 404)
+            if route == "/api/nk/userstats/custom/test":
+                return _json_resp(us.test_custom(p, self._userstats_devices(), str(p.get("test_address") or "")))
+        except nk_userstats.StatsError as exc:
+            return _json_resp({"ok": False, "error": str(exc)}, 400)
+        except OSError as exc:
+            return _json_resp({"ok": False, "error": f"could not save: {exc.__class__.__name__}"}, 500)
+        return None
+
     def _node_event(self, title: str, message: str, level: str, sound: bool) -> None:
         self.emit(_event("node", level, "", title, message, sound=sound))
 
@@ -4306,7 +5475,7 @@ class FeatureHub:
         if method != "POST":
             return None
         if remote:
-            return _json_resp({"ok": False, "error": "Nodes can only be added or changed on the Miner Hearth computer itself."}, 403)
+            return _json_resp({"ok": False, "error": "Nodes can only be added or changed on the Swarm Hub computer itself."}, 403)
         p = payload()
         if not isinstance(p, dict):
             return _json_resp({"ok": False, "error": "expected a JSON object"}, 400)
@@ -4385,7 +5554,7 @@ class FeatureHub:
                 return _json_resp({"ok": True, **res, "status": self.updates.status()})
             if route == "/api/nk/update/restart":
                 if self.restart_hook is None:
-                    return _json_resp({"ok": False, "error": "Quick restart is only available in the desktop app; close and reopen Miner Hearth."}, 400)
+                    return _json_resp({"ok": False, "error": "Quick restart is only available in the desktop app; close and reopen Swarm Hub."}, 400)
                 self._update_log("update_restart", {})
                 hook = self.restart_hook
                 _clear_restart_pending(self.updates.ud)  # v1.17.1: so an older program started next isn't left asking for one
@@ -4424,6 +5593,18 @@ class FeatureHub:
             return self._pools_route(method, route, qv, payload, remote)
         if route == "/api/nk/nodes" or route.startswith("/api/nk/nodes/"):
             return self._nodes_route(method, route, payload, remote)
+        if route == "/api/nk/userstats" or route.startswith("/api/nk/userstats/"):
+            return self._userstats_route(method, route, payload, remote)
+        if route == "/api/nk/ai" or route.startswith("/api/nk/ai/"):
+            return self._ai_route(method, route, payload, remote)
+        if route in {"/api/nk/testpoints", "/api/nk/troubleshoot"}:
+            return self._testpoints_route(method, route, qv, remote)
+        if route == "/api/nk/wallet":
+            return self._wallet_route(method, payload, remote)
+        if (route == "/api/nk/schematics" or route.startswith("/api/nk/schematics/")) and method in {"GET", "HEAD"}:
+            return nk_schematics.response(route, method)
+        if route.startswith("/api/nk/ops/") or route == "/api/nk/repairs" or route.startswith("/api/nk/repairs/"):
+            return self._ops_route(method, route, qv, payload, remote)
         if method in {"GET", "HEAD"}:
             if route == "/api/nk/settings":
                 cur_s = self.settings.get()
@@ -4439,7 +5620,7 @@ class FeatureHub:
                 return _json_resp({"ok": True, "entries": self.eventlog.tail(int(qv("limit", "200") or 200), types, qv("device"))})
             if route == "/api/nk/eventlog/export":
                 if remote:
-                    return _json_resp({"ok": False, "error": "export the full log on the Miner Hearth PC"}, 403)
+                    return _json_resp({"ok": False, "error": "export the full log on the Swarm Hub PC"}, 403)
                 rng = qv("range", "24h")
                 data, man = self.eventlog_export(rng, anonymize=qv("anon") in {"1", "true", "yes"})
                 self.eventlog.write("user_export_log", level="info", range=man.get("range"), entries=man.get("entries"), bytes=len(data),
@@ -4494,7 +5675,7 @@ class FeatureHub:
                 return _json_resp({"ok": True, "text": read_from_clipboard()})
             if route == "/api/backup/export":
                 inc = qv("include_passwords") in {"1", "true", "yes"} and not remote
-                return _json_resp(build_backup(self.tuner, self.settings.get(), include_passwords=inc))
+                return _json_resp(self.make_backup(include_passwords=inc))
             if route == "/api/nk/compat-capture/download":
                 fn = Path(unquote(qv("file"))).name
                 if not fn or not fn.endswith(".zip") or "/" in fn or "\\" in fn:
@@ -4519,6 +5700,11 @@ class FeatureHub:
                     ok_u, err_u = nk_extras.validate_discord_webhook_url(str(wh_in["discord_url"]))
                     if not ok_u:
                         return _json_resp({"ok": False, "error": err_u}, 400)
+            if remote and isinstance(raw_set, dict) and "ai" in raw_set:
+                # v1.18.1.2: AI helper settings (URLs the saved key is sent to) only change on this computer
+                raw_set = {k: v for k, v in raw_set.items() if k != "ai"}
+                if not raw_set:
+                    return _json_resp({"ok": False, "error": "AI helper settings can only be changed on the Swarm Hub computer."}, 403)
             new = self.update_settings(raw_set)
             return _json_resp({"ok": True, "settings": public_settings(new), "schedule_status": schedule_summary(new, self.clock()), "lan": self.lan_info()})
         if route == "/api/sounds/upload":
@@ -4561,13 +5747,13 @@ class FeatureHub:
                     return _json_resp({"ok": False, "error": err_u}, 400)
             tp = payload() or {}
             if str(tp.get("kind") or "") == "block":
-                ev = _event("block_possible", "info", "Test Machine", "TEST: Block Found #123456",
-                            "Machine: Test Machine\nCoin: XEC\nPayout address: (the address in your miner's pool username)\n"
+                ev = _event("block_possible", "info", "", "TEST: Block Found #123456",
+                            "Coin: XEC\nPayout address: (the address in your miner's pool username)\n"
                             "Worker: test-worker\nShare difficulty: 2.35M\nNetwork difficulty: 1.05M\n"
                             "This is a test from Settings. A real block sends this \"Block Found\" alert, then \"Block Confirmed\" "
                             "with the same fields once the coin's blockchain confirms it.", sound=False, test=True)
             else:
-                ev = _event("test", "problem", "", "Miner Hearth test alert", "Webhook test from Settings. If you can read this, alerts will reach you here.", test=True)
+                ev = _event("test", "problem", "", "Swarm Hub test alert", "Webhook test from Settings. If you can read this, alerts will reach you here.", test=True)
             res = self.webhooks.send(dict(s["webhooks"], enabled=True), ev, force=True, on_result=self._webhook_logged)
             if not res:
                 return _json_resp({"ok": False, "error": "No webhook is configured (Discord URL, Telegram token + chat id, or ntfy URL)."}, 400)
@@ -4597,6 +5783,23 @@ class FeatureHub:
             p = payload() or {}
             code, res = self.clear_fault(str(p.get("device") or ""), str(p.get("action") or ""), p.get("confirm") is True)
             return _json_resp(res, code)
+        if route == "/api/nk/device/restart":  # v1.18.1.2: Restart button on the machine card (after "Are you sure?")
+            p = payload() or {}
+            code, res = self.user_restart(str(p.get("device") or ""), p.get("confirm") is True)
+            return _json_resp(res, code)
+        if route == "/api/nk/device/open-web":  # v1.18.1.2: open the miner's own web page in the default browser
+            if remote:
+                return _json_resp({"ok": False, "error": "only on the Swarm Hub computer (use the link in your browser)"}, 403)
+            p = payload() or {}
+            url = self.miner_web_url(str(p.get("device") or ""))
+            if not url:
+                return _json_resp({"ok": False, "error": "unknown machine"}, 404)
+            try:
+                import webbrowser
+                opened = bool(webbrowser.open(url, new=2))
+            except Exception as exc:  # noqa: BLE001
+                return _json_resp({"ok": False, "error": f"could not open the browser: {exc.__class__.__name__}", "url": url}, 500)
+            return _json_resp({"ok": opened, "url": url, **({} if opened else {"error": "no default browser found"})})
         if route == "/api/nk/log-snapshot":
             p = payload() or {}
             code, res = self.log_snapshot(str(p.get("device") or ""))
@@ -5105,6 +6308,36 @@ class FeatureHub:
                          res, sound=not ok))
         return (200 if ok else 502), {"ok": ok, "dry_run": dry, "action": plan["action"], "result": res}
 
+    # --- v1.18.1.2: Restart button + miner web page -------------------------------
+    def miner_web_url(self, name: str) -> str:
+        if self.tuner is None or not hasattr(self.tuner, "web_url"):
+            return ""
+        return self.tuner.web_url(name)
+
+    def user_restart(self, name: str, confirm: bool) -> tuple[int, dict[str, Any]]:
+        now = self.clock()
+        if self.tuner is None or not hasattr(self.tuner, "manual_restart"):
+            return 503, {"ok": False, "error": "tuner not attached"}
+        if not confirm:
+            return 400, {"ok": False, "error": "confirmation required"}
+        cap = self.tuner.restart_capability(name)
+        if not cap.get("supported"):
+            return 409, {"ok": False, "error": cap.get("why") or "restart not supported"}
+        dry = bool(self.tuner._dry_run())
+        if not dry:
+            self.expect_transition(name, "nk_restart", "Restart button on the card")
+        try:
+            res = self.tuner.manual_restart(name)
+            ok = True
+        except Exception as exc:  # noqa: BLE001
+            res, ok = str(exc)[:300], False
+        self.eventlog.write("user_restart", device=name, level="info" if ok else "warn", how=cap.get("how"), ok=ok, result=res, dry_run=dry)
+        self.fault_history.add(name, "user_restart", now, text=res, ok=ok, dry_run=dry)
+        self.log_tuning(name, "restart", None, None, f"Restart button: {res}", cap.get("how", ""), source="user", dry_run=dry)
+        self.emit(_event("restart", "info" if ok else "problem", name,
+                         (f"{name}: restart {'not sent (dry-run)' if dry else 'sent'}" if ok else f"{name}: restart failed"), res, sound=not ok))
+        return (200 if ok else 502), {"ok": ok, "dry_run": dry, "result": res, "how": cap.get("how"), **({} if ok else {"error": f"restart failed: {res}"})}
+
     def log_snapshot(self, name: str) -> tuple[int, dict[str, Any]]:
         if self.tuner is None:
             return 503, {"ok": False, "error": "tuner not attached"}
@@ -5161,11 +6394,21 @@ class FeatureHub:
                 "safety": safety,
                 "payout_check": {"source": pinfo["source"], "ready": pinfo["ready"], "note": pinfo["note"]},
                 "fault_records": self.fault_records.list_records(n),
+                "session_best": _session_best_diag(self.session_best.get(n)),
             })
         bundle = {"miner_hearth_diagnostics": 1, "app_version": autotune.APP_VERSION,
                   "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
                   "note": "Personal data removed: pool users/wallets, Wi-Fi names, MAC addresses, tokens and passwords; IP addresses masked.",
                   "settings": strip_secrets(s), "devices": devs}
+        try:
+            bundle["pool_stats_accounts"] = self.userstats.diagnostics(s["userstats"])
+            try:
+                import nk_tls
+                bundle["pool_stats_accounts"]["tls"] = nk_tls.info()
+            except Exception:  # noqa: BLE001
+                pass
+        except Exception:
+            bundle["pool_stats_accounts"] = {"error": "not available"}
         return nk_faults.redact(bundle)
 
     def restore_backup(self, data: dict[str, Any]) -> tuple[bool, str, dict[str, Any]]:
@@ -5193,8 +6436,30 @@ class FeatureHub:
                     spec[k] = ud[k]
             if spec:
                 self.tuner.update_settings(spec)
+        if isinstance(ud.get("repair_log"), list):  # v1.18.1.7
+            summary["repair_log"] = self.repairs.replace_all(ud["repair_log"])
         LOG.info("Restored settings backup (%d device(s))", summary["devices"])
         return True, "", summary
+
+
+def _mask_pool_key(k: Any) -> str:
+    """'pool:0|stratum+tcp://host:3333|user.worker' -> 'pool:0|host:3333|user hidden' (diagnostics)."""
+    parts = str(k or "").split("|")
+    if len(parts) < 2:
+        return str(k or "")[:20]
+    url = re.sub(r"^[a-z0-9+.-]+://", "", parts[1].strip().lower())
+    return f"{parts[0]}|{url[:80]}|user hidden" if len(parts) > 2 and parts[2] else f"{parts[0]}|{url[:80]}"
+
+
+def _session_best_diag(sb: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """v1.18.1: the session-best tracker's state for a diagnostics export, pool user names left out."""
+    if not sb:
+        return None
+    out = {k: v for k, v in sb.items() if k not in {"active_pool_key", "seen_pools", "pool_first_ts"}}
+    out["active_pool"] = _mask_pool_key(sb.get("active_pool_key"))
+    out["seen_pools"] = {_mask_pool_key(k): v for k, v in (sb.get("seen_pools") or {}).items()}
+    out["pool_first_ts"] = {_mask_pool_key(k): v for k, v in (sb.get("pool_first_ts") or {}).items()}
+    return out
 
 
 def attach_feature_hub(tuner: Any, shared: Any, start: bool = True, fetch: Optional[nk_net.Fetcher] = None) -> FeatureHub:

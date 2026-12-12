@@ -1,4 +1,4 @@
-# Builds the Miner Hearth headless image for linux/amd64 and linux/arm64 and pushes it to
+# Builds the Swarm Hub headless image for linux/amd64 and linux/arm64 and pushes it to
 # GitHub Container Registry as ghcr.io/<owner, lowercase>/miner-hearth:<version> (and :latest).
 # For the Miner-Hearth organisation that is ghcr.io/miner-hearth/miner-hearth:1.17.1.
 # Runs when you push a tag like v1.17.1, or by hand: Actions tab > docker > Run workflow.
@@ -59,7 +59,7 @@ jobs:
       - name: Image and digest (copy this into the Umbrel store's docker-compose.yml if you pin by digest)
         run: |
           {
-            echo "### Miner Hearth image"
+            echo "### Swarm Hub image"
             echo ""
             echo "Tag: \`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}\`"
             echo ""

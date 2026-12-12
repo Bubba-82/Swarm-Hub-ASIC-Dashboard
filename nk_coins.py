@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Miner Hearth v1.13: Multi-algorithm coin detection, per-coin chain data and payout matching (stdlib only).
+"""Swarm Hub v1.13: Multi-algorithm coin detection, per-coin chain data and payout matching (stdlib only).
 
 Supported coins:
   - SHA-256d: BTC, BCH, BSV, XEC, DGB, FB

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Miner Hearth desktop app (formerly Miner Autotune, v1.6+).
+"""Swarm Hub desktop app (formerly Miner Autotune, v1.6+).
 
-Single-window launcher used for MinerHearth.exe (PyInstaller --onefile --windowed;
+Single-window launcher used for SwarmHub.exe (PyInstaller --onefile --windowed;
 it was MinerDashboard.exe up to v1.7):
 
 * starts the autotune loop in a background thread,
@@ -35,19 +35,19 @@ from typing import Any, Callable, Optional
 
 import nk_legacy
 
-APP_NAME = "Miner Hearth"
+APP_NAME = "Swarm Hub"
 LEGACY_APP_NAME = "Miner Autotune"
-EXE_NAME = "MinerHearth.exe"
+EXE_NAME = "SwarmHub.exe"
 LEGACY_EXE_NAME = "MinerDashboard.exe"
 # Same mutex as v1.6/v1.7 on purpose: an old MinerDashboard.exe and the new
-# MinerHearth.exe can never run (and tune the same miners) at the same time.
+# SwarmHub.exe can never run (and tune the same miners) at the same time.
 MUTEX_NAME = "Local\\MinerAutotuneDashboardSingleInstance"
 WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 WEBVIEW2_DOWNLOAD_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-AUTOSTART_VALUE_NAME = "MinerHearth"
+AUTOSTART_VALUE_NAME = "SwarmHub"
 LEGACY_AUTOSTART_VALUE_NAME = "MinerAutotune"
 # v1.17.0 rename: sign-in entries of older names that are moved to / replaced by this one
-LEGACY_AUTOSTART_VALUE_NAMES = (LEGACY_AUTOSTART_VALUE_NAME, nk_legacy.LEGACY_AUTOSTART_VALUE)
+LEGACY_AUTOSTART_VALUE_NAMES = (LEGACY_AUTOSTART_VALUE_NAME, nk_legacy.LEGACY_AUTOSTART_VALUE, "MinerHearth")  # v1.19.0: + Miner Hearth
 MIGRATION_RESULT: Optional[dict[str, Any]] = None
 RESTART_EXIT_CODE = 75  # container mode: "restart me" (the restart policy brings the new copy up)
 IS_WINDOWS = os.name == "nt"
@@ -245,8 +245,8 @@ def clear_instance_info(home: Path) -> None:
         pass
 
 
-def focus_existing_window(title_prefix: Any = (APP_NAME, nk_legacy.LEGACY_NAME, LEGACY_APP_NAME)) -> bool:
-    """Bring an existing Miner Hearth (or legacy Miner Autotune) window to the front (Windows only)."""
+def focus_existing_window(title_prefix: Any = (APP_NAME, nk_legacy.HEARTH_NAME, nk_legacy.LEGACY_NAME, LEGACY_APP_NAME)) -> bool:
+    """Bring an existing Swarm Hub (or legacy Miner Autotune) window to the front (Windows only)."""
     prefixes = (title_prefix,) if isinstance(title_prefix, str) else tuple(title_prefix)
     if not IS_WINDOWS:
         return False
@@ -378,9 +378,9 @@ def set_autostart(enable: bool, exe_path: Optional[Path] = None) -> tuple[bool, 
 
 
 def migrate_legacy_autostart(exe_path: Optional[Path] = None) -> Optional[str]:
-    """v1.8 rename: if sign-in autostart was on for MinerDashboard.exe, move it to MinerHearth.exe.
+    """v1.8 rename: if sign-in autostart was on for MinerDashboard.exe, move it to SwarmHub.exe.
 
-    Only runs from the frozen MinerHearth.exe. Returns a log message when something changed.
+    Only runs from the frozen SwarmHub.exe. Returns a log message when something changed.
     """
     if not IS_WINDOWS or not getattr(sys, "frozen", False):
         return None
@@ -592,7 +592,7 @@ class AppServices:
             except Exception:
                 pass
         except Exception:
-            log.exception("Miner Hearth features could not start; autotune continues without them")
+            log.exception("Swarm Hub features could not start; autotune continues without them")
         moved = migrate_legacy_autostart()
         if moved:
             log.info(moved)
@@ -625,7 +625,7 @@ class AppServices:
         return self
 
     def quick_restart(self) -> None:
-        """v1.16: finish the current tuner step, save the tuner state, start a new copy of Miner Hearth and exit.
+        """v1.16: finish the current tuner step, save the tuner state, start a new copy of Swarm Hub and exit.
         Miner settings are not touched: frequency / voltage stay where the tuner left them."""
         import autotune
         import nk_update
@@ -670,7 +670,7 @@ class AppServices:
             env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
             nk_proc.popen(cmd, gui=True, cwd=str(self.home), close_fds=True, env=env)
         except Exception:
-            log.exception("Quick restart: could not start Miner Hearth again")
+            log.exception("Quick restart: could not start Swarm Hub again")
         try:
             import logging
 
@@ -822,6 +822,28 @@ def _bundled_version() -> str:
     return ""
 
 
+def _log_startup_crash(home: Path, exc: BaseException) -> None:
+    """v1.18.1: a crash before logging is set up (e.g. a live update that can't load) still lands in logs/autotune.log."""
+    try:
+        import logging
+        import traceback
+
+        lg = logging.getLogger("autotune")
+        if any(isinstance(h, logging.FileHandler) for h in lg.handlers):
+            return  # LOG.exception above already wrote it there
+        d = Path(home) / "logs"
+        d.mkdir(parents=True, exist_ok=True)
+        text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        overlay = ""
+        if isinstance(BOOT_OVERLAY, dict) and (BOOT_OVERLAY.get("app_overlay") or BOOT_OVERLAY.get("skipped")):
+            overlay = f" (live-update program files loaded: {bool(BOOT_OVERLAY.get('app_overlay'))}; after two failed starts they are skipped automatically)"
+        with open(d / "autotune.log", "a", encoding="utf-8") as f:
+            f.write(f"{stamp} ERROR Swarm Hub could not start{overlay}\n{text}")
+    except Exception:
+        pass
+
+
 def _userdata_dir(home: Path, config_arg: str = "") -> Path:
     """userdata folder without importing the program modules (they may come from a live update)."""
     try:
@@ -869,7 +891,7 @@ def run_headless(services: "AppServices", home: Path) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="MinerHearth", description=f"{APP_NAME} desktop app")
+    p = argparse.ArgumentParser(prog="SwarmHub", description=f"{APP_NAME} desktop app")
     p.add_argument("--config", default="", help="Path to config.json (default: next to the exe)")
     p.add_argument("--dry-run", action="store_true", help="Never change frequency/voltage")
     p.add_argument("--port", type=int, default=0, help="Dashboard port (default: config, 8080; a free port if busy)")
@@ -926,7 +948,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             MIGRATION_RESULT = nk_legacy.migrate_userdata(home, shipped_config=bundle_dir() / "config.json")
         else:
             nk_legacy.ensure_settings_file(_userdata_dir(home, args.config))
-        try:  # v1.16: live-update program files load before any Miner Hearth module
+        try:  # v1.16: live-update program files load before any Swarm Hub module
             import nk_update
 
             BOOT_OVERLAY = nk_update.install_overlay(_userdata_dir(home, args.config), _bundled_version())
@@ -1001,6 +1023,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             autotune.LOG.exception("Fatal error in desktop app")
         except Exception:
             pass
+        _log_startup_crash(home, exc)
         message_box(f"{APP_NAME} could not start:\n\n{exc}\n\nSee logs\\autotune.log next to the program.", flags=MB_ICONERROR)
         return 1
     finally:

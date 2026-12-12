@@ -1,6 +1,6 @@
-"""Miner Hearth v1.16: live updates (opt-in, stdlib only).
+"""Swarm Hub v1.16: live updates (opt-in, stdlib only).
 
-The user points Miner Hearth at an update package (a .zip file they picked or a URL they typed). Nothing is
+The user points Swarm Hub at an update package (a .zip file they picked or a URL they typed). Nothing is
 ever downloaded or applied on its own, and there is no built-in update server.
 
 Package layout (see tools/make_update.py, which builds and signs one):
@@ -21,6 +21,7 @@ for a one-click rollback.
 
 from __future__ import annotations
 
+import ast
 import copy
 import dataclasses
 import hashlib
@@ -293,15 +294,15 @@ def inspect_package(data: bytes, app_version: str, trusted_keys: Optional[list[s
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise UpdateError("manifest.json is not valid JSON.") from exc
     if not isinstance(man, dict) or man.get("format") not in ACCEPTED_FORMATS or int(man.get("format_version") or 0) != FORMAT_VERSION:
-        raise UpdateError("This is not a Miner Hearth update package (or a newer package format).")
+        raise UpdateError("This is not a Swarm Hub update package (or a newer package format).")
     version = str(man.get("version") or "").strip()
     if not re.fullmatch(r"\d+\.\d+(?:\.\d+){0,2}[A-Za-z0-9.+-]{0,20}", version):
         raise UpdateError("manifest.json: version is missing or invalid.")
     av = version_tuple(app_version)
     if man.get("min_app_version") and av < version_tuple(man["min_app_version"]):
-        raise UpdateError(f"This update needs Miner Hearth {man['min_app_version']} or newer (this is {app_version}).")
+        raise UpdateError(f"This update needs Swarm Hub {man['min_app_version']} or newer (this is {app_version}).")
     if man.get("max_app_version") and av > version_tuple(man["max_app_version"]):
-        raise UpdateError(f"This update is for Miner Hearth up to {man['max_app_version']} (this is {app_version}).")
+        raise UpdateError(f"This update is for Swarm Hub up to {man['max_app_version']} (this is {app_version}).")
     files = man.get("files")
     if not isinstance(files, dict) or not files:
         raise UpdateError("manifest.json lists no files.")
@@ -362,6 +363,85 @@ def inspect_package(data: bytes, app_version: str, trusted_keys: Optional[list[s
         "needs_restart": "app" in kinds, "hot": sorted(k for k in kinds if k in HOT_KINDS),
         "signature": sig_state, "signer": signer,
     }
+
+
+# ---------------------------------------------------------------------------
+# v1.18.1: imports of a package must exist in the package or in the program it is applied to
+# ---------------------------------------------------------------------------
+def package_imports(files: dict[str, bytes]) -> set[str]:
+    """Top-level module names imported by a package's program files and plugins, leaving out imports inside
+    try blocks (optional imports with a fallback) and `if TYPE_CHECKING:` blocks."""
+    out: set[str] = set()
+
+    def visit(nodes: list) -> None:
+        for n in nodes:
+            if isinstance(n, ast.Try) or type(n).__name__ == "TryStar":
+                visit(n.orelse)
+                visit(n.finalbody)
+                continue
+            if isinstance(n, ast.If) and "TYPE_CHECKING" in ast.dump(n.test):
+                visit(n.orelse)
+                continue
+            if isinstance(n, ast.Import):
+                out.update(a.name.split(".")[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom):
+                if not n.level and n.module:
+                    out.add(n.module.split(".")[0])
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                sub = getattr(n, field, None)
+                if isinstance(sub, list) and not isinstance(n, (ast.Import, ast.ImportFrom)):
+                    visit(sub)
+
+    for path, body in files.items():
+        if not path.endswith(".py") or not (path.startswith("app/") or path.startswith("plugins/")):
+            continue
+        try:
+            visit(ast.parse(body.decode("utf-8")).body)
+        except (SyntaxError, UnicodeDecodeError, ValueError):
+            continue
+    out.discard("__future__")
+    return out
+
+
+def package_modules(paths: Any) -> set[str]:
+    """Module names a package (or an applied update folder) provides as program files."""
+    mods: set[str] = set()
+    for p in paths:
+        p = str(p)
+        if p.startswith("app/nk_adapters/") and p.endswith(".py"):
+            mods.add("nk_adapters")
+        elif p.startswith("app/") and p.endswith(".py") and p.count("/") == 1:
+            mods.add(p[4:-3])
+    return mods
+
+
+def program_has_module(name: str) -> bool:
+    """True when the installed program (not a live update laid over it) can import `name`."""
+    if name in sys.builtin_module_names:
+        return True
+    m = sys.modules.get(name)  # v1.18.1.1: already loaded from the program (e.g. `struct`, which PyInstaller loads from its own archive)
+    if m is not None:
+        f = str(getattr(m, "__file__", "") or "").replace("\\", "/")
+        if "/updates/current/" not in f and "/updates/previous/" not in f:  # not a module a live update brought
+            return True
+    for finder in list(sys.meta_path):
+        if type(finder).__name__ == "OverlayFinder":
+            continue
+        try:
+            fs = getattr(finder, "find_spec", None)
+            if fs is not None and fs(name, None) is not None:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def missing_imports(files: dict[str, bytes], available: Optional[set[str]] = None,
+                    has_module: Optional[Callable[[str], bool]] = None) -> list[str]:
+    """Modules a package imports that neither the package, `available`, nor the program provides."""
+    has_module = has_module or program_has_module
+    provided = package_modules(files) | set(available or ())
+    return sorted(n for n in package_imports(files) if n not in provided and not has_module(n))
 
 
 # ---------------------------------------------------------------------------
@@ -591,13 +671,22 @@ def restore_restart_state(userdata_dir: Path, tuner: Any, now: Optional[float] =
 # ---------------------------------------------------------------------------
 # Update manager (used by the dashboard routes)
 # ---------------------------------------------------------------------------
+def _tls_ctx() -> "ssl.SSLContext":
+    """v1.18.1.2: system roots + Mozilla roots (nk_tls), so a root missing from the Windows store doesn't break HTTPS."""
+    try:
+        import nk_tls
+        return nk_tls.client_context()
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
 def fetch_url(url: str, timeout: float = 30.0) -> bytes:
     u = str(url or "").strip()
     if not re.match(r"^https://[^\s/]+", u):
         raise UpdateError("Only https:// URLs can be used for updates (or pick a file).")
-    req = urllib.request.Request(u, headers={"User-Agent": "MinerHearth-update/1"})
+    req = urllib.request.Request(u, headers={"User-Agent": "SwarmHub-update/1"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=timeout, context=_tls_ctx()) as resp:  # noqa: S310
             data = resp.read(MAX_PACKAGE_BYTES + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise UpdateError(f"Download failed: {exc}") from exc
@@ -610,7 +699,8 @@ class UpdateManager:
     def __init__(self, userdata_dir: Optional[Path], app_version: str, fetch: Optional[Callable[[str], bytes]] = None,
                  clock: Callable[[], float] = time.time):
         self.ud = Path(userdata_dir) if userdata_dir else None
-        self.app_version = app_version
+        self.app_version = app_version          # the installed program (its VERSION file)
+        self.running_version = app_version      # v1.18.1: installed program + applied update (set by the hub)
         self.fetch = fetch or fetch_url
         self.clock = clock
         self.root = (self.ud / "updates") if self.ud else None
@@ -648,7 +738,8 @@ class UpdateManager:
             for f in sorted((self.root / "current" / "ui").iterdir()):
                 if f.is_file():
                     ui.append({"name": f.name, "v": (cur or {}).get("package_sha256", "")[:12]})
-        return {"enabled": bool(st.get("enabled")), "app_version": self.app_version, "current": cur, "previous": prev,
+        return {"enabled": bool(st.get("enabled")), "app_version": self.app_version, "running_version": self._running(),
+                "current": cur, "previous": prev,
                 "restart_pending": bool(self.restart_pending or st.get("restart_pending")), "boot": self.boot_info,
                 "hot": {"coins": self.hot["coins"], "plugins": self.hot["plugins"]}, "ui_assets": ui,
                 "staged": [p.stem for p in sorted(self._dir("incoming").glob("*.zip"))] if self.root and self._dir("incoming").is_dir() else []}
@@ -668,8 +759,9 @@ class UpdateManager:
                 data = pth.read_bytes()
             else:
                 raise UpdateError("Choose a package file or enter its URL.")
-        rep = inspect_package(data, self.app_version, settings.get("trusted_keys") or [], bool(settings.get("require_signature")),
+        rep = inspect_package(data, self._running(), settings.get("trusted_keys") or [], bool(settings.get("require_signature")),
                               expected_sha256)
+        self._plan(data, rep)
         inc = self._dir("incoming")
         inc.mkdir(parents=True, exist_ok=True)
         for old in inc.glob("*.zip"):
@@ -679,6 +771,34 @@ class UpdateManager:
         rep["source"] = "url" if url else ("file" if path or data is not None else "")
         return rep
 
+    def _running(self) -> str:
+        r = str(getattr(self, "running_version", "") or "")
+        return r if r and version_tuple(r) > version_tuple(self.app_version) else self.app_version
+
+    def _plan(self, data: bytes, rep: dict[str, Any]) -> list[str]:
+        """v1.18.1: a package made for a newer program than the installed one builds on the applied update: keep
+        that update's files the package doesn't replace (merge). Then every module the package imports must be
+        in the package, in those kept files or in the installed program. Returns the files to keep."""
+        carry: list[str] = []
+        min_app = rep.get("min_app_version") or ""
+        cur = self.state().get("current") or {}
+        cur_dir = self.root / "current" if self.root else None
+        if min_app and version_tuple(self.app_version) < version_tuple(min_app) and cur_dir is not None and cur_dir.is_dir():
+            listed = set(rep.get("files") or [])
+            for f in sorted(cur_dir.rglob("*")):
+                rel = f.relative_to(cur_dir).as_posix()
+                if f.is_file() and "__pycache__" not in f.parts and rel not in listed and classify(rel) in {"app", "plugin", "ui"}:
+                    carry.append(rel)
+            rep["merged_from"] = str(cur.get("version") or "")
+        rep["merge"] = carry
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            files = {p: zf.read(p) for p in rep.get("files") or [] if p.endswith(".py")}
+        miss = missing_imports(files, package_modules(carry))
+        if miss:
+            raise UpdateError("This update needs program parts this Swarm Hub doesn't have ("
+                              + ", ".join(miss[:6]) + "). Install the full version instead (portable zip).")
+        return carry
+
     def apply(self, settings: dict[str, Any], token: str) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9a-f]{64}", str(token or "")):
             raise UpdateError("Check the package first.")
@@ -686,7 +806,8 @@ class UpdateManager:
         if not src.is_file():
             raise UpdateError("The checked package is gone; check it again.")
         data = src.read_bytes()
-        rep = inspect_package(data, self.app_version, settings.get("trusted_keys") or [], bool(settings.get("require_signature")), token)
+        rep = inspect_package(data, self._running(), settings.get("trusted_keys") or [], bool(settings.get("require_signature")), token)
+        carry = self._plan(data, rep)
         stage = self._dir(f"staging-{int(self.clock() * 1000)}")
         if stage.exists():
             shutil.rmtree(stage)
@@ -697,6 +818,11 @@ class UpdateManager:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(zf.read(path))
             (stage / "manifest.json").write_bytes(zf.read("manifest.json"))
+        cur_src = self._dir("current")
+        for rel in carry:  # v1.18.1: files of the applied update this package builds on
+            dest = stage / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(cur_src / rel, dest)
         st = self.state()
         cur_dir, prev_dir = self._dir("current"), self._dir("previous")
         old_cur = st.get("current")
@@ -711,6 +837,11 @@ class UpdateManager:
         src.unlink()
         rec = {k: rep[k] for k in ("version", "title", "package_sha256", "kinds", "needs_restart", "signature", "signer")}
         rec["applied_ts"] = self.clock()
+        if carry:
+            rec["merged_from"] = rep.get("merged_from")
+            rec["merged_files"] = len(carry)
+            if any(classify(r) == "app" for r in carry):
+                rec["needs_restart"] = True
         st["current"] = rec
         st.setdefault("boot", {})["attempts"] = 0
         st["boot"].pop("disabled_for", None)

@@ -1,4 +1,4 @@
-"""Miner Hearth v1.14 UI enhancements:
+"""Swarm Hub v1.14 UI enhancements:
 - Universal paste support (Ctrl+V, Shift+Insert, right-click Cut/Copy/Paste/Select All menu)
   for pywebview on Windows and browsers
 - Tier-2 adapter opt-in controls (Whatsminer, Goldshell, Elphapex, IceRiver, Sealminer)

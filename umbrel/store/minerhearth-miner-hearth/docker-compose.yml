@@ -20,7 +20,7 @@ services:
     environment:
       MINER_HEARTH_HOME: /data
       MINER_HEARTH_PORT: "8080"
-      # Requests arrive from Umbrel's proxy on the app network; treat them like the Miner Hearth
+      # Requests arrive from Umbrel's proxy on the app network; treat them like the Swarm Hub
       # computer itself (full control). Umbrel's login protects the dashboard.
       MINER_HEARTH_TRUSTED_NETWORKS: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       # Optional: Umbrel's Bitcoin node and Electrs, used by Settings > Node Monitoring when

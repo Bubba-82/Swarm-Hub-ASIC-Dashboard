@@ -1,11 +1,11 @@
-"""Miner Hearth v1.16 dashboard additions: live updates (Settings > Live Updates) and update UI assets."""
+"""Swarm Hub v1.16 dashboard additions: live updates (Settings > Live Updates) and update UI assets."""
 
 from __future__ import annotations
 
 NK116_SETTINGS_HTML = r"""
       <div class="settings-box nk-set" id="nkSetUpdates">
         <h3>Live Updates</h3>
-        <label class="nk-row"><input type="checkbox" id="nk_up_en"> Allow live updates (off by default). Miner Hearth never downloads or installs anything by itself: you pick an update package below.</label>
+        <label class="nk-row"><input type="checkbox" id="nk_up_en"> Allow live updates (off by default). Swarm Hub never downloads or installs anything by itself: you pick an update package below.</label>
         <div class="nk-row"><label>Trusted signing keys</label><textarea id="nk_up_keys" spellcheck="false" placeholder="Ed25519 public keys (64 hex characters), one per line, from whoever publishes your updates" style="flex:1;min-width:220px;height:46px"></textarea></div>
         <label class="nk-row"><input type="checkbox" id="nk_up_req"> Only accept packages signed by one of these keys</label>
         <div class="row-actions"><button class="add-btn" type="button" onclick="nk116Save()">Save</button></div>
@@ -26,7 +26,7 @@ NK116_SETTINGS_HTML = r"""
 """
 
 NK116_JS = r"""
-/* ================= Miner Hearth v1.16: live updates ================= */
+/* ================= Swarm Hub v1.16: live updates ================= */
 const NK116 = {filled: false, token: "", status: null, ui: ""};
 function nk116Fill(nk) {
   const u = (nk.settings || {}).updates; if (!u || !$("nk_up_en")) return;

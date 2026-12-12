@@ -259,8 +259,8 @@ class ConfigTests(unittest.TestCase):
         raw = autotune.load_raw_config(ROOT / "config.json")
         cfg = autotune.parse_config(raw, ROOT, config_path=ROOT / "config.json", use_userdata=False)
         self.assertEqual(cfg.devices, [])
-        self.assertEqual(autotune.APP_VERSION, "1.18.0")
-        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.18.0")
+        self.assertEqual(autotune.APP_VERSION, "1.19.0")
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.19.0")
         self.assertEqual(cfg.userdata_file, ROOT / "userdata" / "devices.json")
         self.assertEqual(cfg.defaults["max_freq"], 850)
         self.assertEqual(cfg.defaults["max_voltage_mv"], 1250)
@@ -931,12 +931,12 @@ class V13FeaturesTests(unittest.TestCase):
         st_html, html_bytes, _ = handle_dashboard_request("GET", "/", b"", shared)
         self.assertEqual(st_html, 200)
         html = html_bytes.decode("utf-8")
-        self.assertIn("v1.18.0", html)
+        self.assertIn("v1.19.0", html)
 
         st_api, api_bytes, _ = handle_dashboard_request("GET", "/api/status", b"", shared)
         self.assertEqual(st_api, 200)
         data = json.loads(api_bytes.decode("utf-8"))
-        self.assertEqual(data["version"], "1.18.0")
+        self.assertEqual(data["version"], "1.19.0")
 
     def test_migration_from_v12_and_preservation_across_simulated_update(self):
         cfg_path = self.dir / "config.json"
@@ -1739,7 +1739,7 @@ class V15FeaturesTests(unittest.TestCase):
         st, body, _ = handle_dashboard_request("GET", "/api/status", b"", shared)
         self.assertEqual(st, 200)
         payload = json.loads(body.decode("utf-8"))
-        self.assertEqual(payload["version"], "1.18.0")
+        self.assertEqual(payload["version"], "1.19.0")
         dev = payload["devices"][0]
         self.assertTrue(dev["last_share_waiting"])
         self.assertAlmostEqual(dev["ping_rtt_ms"], 39.71428571)
@@ -1766,7 +1766,7 @@ class V15FeaturesTests(unittest.TestCase):
         st_html, html_bytes, _ = handle_dashboard_request("GET", "/", b"", shared)
         self.assertEqual(st_html, 200)
         html = html_bytes.decode("utf-8")
-        self.assertIn("v1.18.0", html)
+        self.assertIn("v1.19.0", html)
         self.assertIn("waiting for share…", html)
         self.assertIn("≥ ", html)
         self.assertIn("ping ", html)
@@ -1957,7 +1957,7 @@ class V16DesktopAppTests(unittest.TestCase):
                     dev = data["devices"][0]
                     break
                 time.sleep(0.2)
-            self.assertEqual(data["version"], "1.18.0")
+            self.assertEqual(data["version"], "1.19.0")
             self.assertIsNotNone(dev)
             self.assertEqual(dev["name"], "Desk Gamma")
             self.assertTrue(data["dry_run"])
@@ -1985,7 +1985,7 @@ class V16DesktopAppTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         log = (home / "logs" / "autotune.log").read_text(encoding="utf-8")
-        self.assertIn("desktop app v1.18.0", log)
+        self.assertIn("desktop app v1.19.0", log)
         self.assertIn("Dashboard listening", log)
         self.assertIn("Shutting down", log)
         self.assertFalse((home / "logs" / "instance.json").exists())
@@ -2424,7 +2424,7 @@ class V17FeaturesTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# v1.8 Miner Hearth
+# v1.8 Swarm Hub
 # ---------------------------------------------------------------------------
 
 import re as _re  # noqa: E402
@@ -2647,7 +2647,7 @@ class V18MinerHearthTests(unittest.TestCase):
         self.assertEqual(ev["level"], "info")
         self.assertIsNone(ev["sound"])
         self.assertEqual("Block Found", ev["title"])  # v1.16: no height known, so no number
-        self.assertIn("Machine: G", ev["message"])
+        self.assertNotIn("Machine:", ev["message"])  # v1.18.1.5: block alerts no longer name a machine
         self.assertEqual(len([e for e in hub.events if e["kind"] == "block_possible"]), 1)  # once, not again from the check
         self.assertEqual(len(hub.notifier.sent), 0)
 
@@ -2777,7 +2777,7 @@ class V18MinerHearthTests(unittest.TestCase):
         st, data, _ = self._req(shared, "GET", "/api/status")
         self.assertEqual(st, 200)
         nk = data["nk"]
-        self.assertEqual(nk["app_name"], "Miner Hearth")
+        self.assertEqual(nk["app_name"], "Swarm Hub")
         self.assertEqual(nk["donate_address"], "bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf")
         self.assertAlmostEqual(nk["devices"]["A"]["econ"]["cost_per_day"], 0.072)  # default 0.15/kWh
         self.assertAlmostEqual(nk["fleet_econ"]["chance_day"], nk["devices"]["A"]["econ"]["chance_day"])
@@ -2927,7 +2927,7 @@ class V18MinerHearthTests(unittest.TestCase):
         hub.update_settings({"lan": {"enabled": True, "port": free}})
         self.assertIsNotNone(hub.lan_server)
         with _u.urlopen(f"http://127.0.0.1:{free}/api/status", timeout=5) as resp:
-            self.assertEqual(json.loads(resp.read())["version"], "1.18.0")
+            self.assertEqual(json.loads(resp.read())["version"], "1.19.0")
         self.assertTrue(hub.lan_info()["running"])
         hub.update_settings({"lan": {"enabled": False}})
         self.assertIsNone(hub.lan_server)
@@ -3018,7 +3018,7 @@ class V18MinerHearthTests(unittest.TestCase):
         shared.attach_tuner(tuner)
         hub = miner_hearth.attach_feature_hub(tuner, shared, start=False, fetch=FakeEsplora())
         self.hubs.append(hub)
-        self.assertTrue((ud_dir / "miner_hearth.json").exists())
+        self.assertTrue((ud_dir / "swarm_hub.json").exists())
         self.assertEqual(hub.settings.get(), miner_hearth.default_app_settings())
         self.assertTrue(hub.migrated_from_v17)
         self.assertGreater(len(hub.long_history.series("Desk", "7d")), 5)
@@ -3181,10 +3181,10 @@ class V18MinerHearthTests(unittest.TestCase):
         _ud, _g, shared, _tuner, _hub = self._stack([])
         st, html, _ = self._req(shared, "GET", "/")
         html = html.decode("utf-8")
-        self.assertIn("<title>Miner Hearth</title>", html)
+        self.assertIn("<title>Swarm Hub</title>", html)
         addr = "bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf"
         h1 = html.split("<h1>")[1].split("</h1>")[0]
-        self.assertTrue(h1.startswith("Miner Hearth <span class=\"ver-pill\" id=\"appVersion\">v1.18.0</span> <span class=\"nk-donate\""))
+        self.assertTrue(h1.startswith("Swarm Hub <span class=\"ver-pill\" id=\"appVersion\">v1.19.0</span> <span class=\"nk-donate\""))
         self.assertIn(f"Donate BTC: <code id=\"nkDonateAddr\">{addr}</code>", h1)
         self.assertIn("nkCopyDonate()", h1)
         self.assertIn(">Copied<", h1)
@@ -3192,20 +3192,20 @@ class V18MinerHearthTests(unittest.TestCase):
         self.assertIn("navigator.clipboard", html)
         self.assertIn("window.pywebview.api.copy_text", html)
         self.assertIn("@media (max-width: 720px)", html)
-        self.assertEqual(md.APP_NAME, "Miner Hearth")
-        self.assertEqual(md.EXE_NAME, "MinerHearth.exe")
+        self.assertEqual(md.APP_NAME, "Swarm Hub")
+        self.assertEqual(md.EXE_NAME, "SwarmHub.exe")
         self.assertEqual(md.MUTEX_NAME, "Local\\MinerAutotuneDashboardSingleInstance")
-        spec = (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8")
-        self.assertIn('name="MinerHearth"', spec)
+        spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
+        self.assertIn('name="SwarmHub"', spec)
         for mod in ("miner_hearth", "nk_net", "nk_math", "nk_sounds", "nk_ui", "nk_ui19", "nk_coins", "nk_extras", "nk_faults", "nk_fault_codes", "nk_ui110"):
             self.assertIn(f'"{mod}"', spec)
         ver = (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8")
-        self.assertIn("MinerHearth.exe", ver)
-        self.assertIn("(1, 17, 0, 0)", ver)
+        self.assertIn("SwarmHub.exe", ver)
+        self.assertIn("(1, 19, 0, 0)", ver)
         for bat in ("enable-autostart.bat", "disable-autostart.bat", "build-exe.bat"):
-            self.assertIn("MinerHearth.exe", (ROOT / bat).read_text(encoding="utf-8"), bat)
+            self.assertIn("SwarmHub.exe", (ROOT / bat).read_text(encoding="utf-8"), bat)
         self.assertTrue(md.DesktopApi().copy_text("x") in (True, False))
-        self.assertIn("Miner Hearth", (ROOT / "README.md").read_text(encoding="utf-8").splitlines()[0])
+        self.assertIn("Swarm Hub", (ROOT / "README.md").read_text(encoding="utf-8").splitlines()[0])
 
 
 if __name__ == "__main__":
@@ -3213,7 +3213,7 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------------------
-# v1.9 Miner Hearth
+# v1.9 Swarm Hub
 # ---------------------------------------------------------------------------
 
 import nk_coins  # noqa: E402
@@ -3325,7 +3325,7 @@ class V19MinerHearthTests(V18MinerHearthTests):
         r = nk_coins.detect_coin({"block_height": 978584, "network_difficulty": 1.348e14}, stats)
         self.assertEqual(r["coin"], "unknown")
         # No chain data: pool host + address format.
-        r = nk_coins.detect_coin({"pool_url": "xec.heliospool.com", "pool_user": "ecash:qz3h3f8er6dy7tfrzh5cxptueu2m6rm9u5cdj6rj7y.rig"}, {})
+        r = nk_coins.detect_coin({"pool_url": "xec.heliospool.com", "pool_user": "ecash:qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzsj7d7w4se.rig"}, {})
         self.assertEqual((r["coin"], r["confidence"]), ("XEC", "medium"))
         r = nk_coins.detect_coin({"pool_url": "public-pool.io", "pool_user": PAYOUT + ".worker"}, {})
         self.assertEqual(r["coin"], "BTC")
@@ -3347,7 +3347,7 @@ class V19MinerHearthTests(V18MinerHearthTests):
         hub.on_poll(btc, reading(pool_url="public-pool.io", pool_user=PAYOUT + ".a", network_difficulty=1.35e14), t)
         self.assertEqual(hub.coin_info["BTC rig"]["coin"], "BTC")
         self.assertEqual(hub._coins_wanted, set())  # a BTC-only fleet never queries other chains
-        hub.on_poll(xec, reading(pool_url="xec.heliospool.com", pool_user="ecash:qz3h3f8er6dy7tfrzh5cxptueu2m6rm9u5cdj6rj7y.d", network_difficulty=6.0857e9, hashrate=12000), t)
+        hub.on_poll(xec, reading(pool_url="xec.heliospool.com", pool_user="ecash:qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzsj7d7w4se.d", network_difficulty=6.0857e9, hashrate=12000), t)
         self.assertEqual(hub.coin_info["XEC rig"]["coin"], "XEC")
         self.assertIn("XEC", hub._coins_wanted)
         hub.coin_stats["XEC"] = {"height": 976748, "difficulty": 6.16e9, "source": "chronik.e.cash"}
@@ -3775,7 +3775,7 @@ class V19MinerHearthTests(V18MinerHearthTests):
         new_sections = ["cards", "charts"] + [k for k in nk_extras.SECTION_KEYS if k not in ("cards", "charts")]
         st, _d, _ = self._req(shared, "POST", "/api/nk/settings", {"settings": {"layout": {"sections": new_sections}}})
         self.assertEqual(st, 200)
-        disk = json.loads((self.dir / "userdata" / "miner_hearth.json").read_text(encoding="utf-8"))
+        disk = json.loads((self.dir / "userdata" / "swarm_hub.json").read_text(encoding="utf-8"))
         self.assertEqual(disk["layout"]["sections"][:2], ["cards", "charts"])
         self.assertEqual(disk["layout"]["card_fields"], nk_extras.CARD_FIELD_KEYS)  # other lists untouched
         st, data, _ = self._req(shared, "GET", "/api/status")
@@ -3796,7 +3796,7 @@ class V19MinerHearthTests(V18MinerHearthTests):
         v18 = {"schema_version": 1, "block": {"enabled": True, "payout_addresses": [PAYOUT], "explorer": "mempool"},
                "alerts": {"offline": {"enabled": False, "minutes": 7}}, "lan": {"enabled": False, "port": 8081, "pin": "1234"},
                "display": {"bogus": 1}}
-        p = ud / "miner_hearth.json"
+        p = ud / "swarm_hub.json"
         p.write_text(json.dumps(v18), encoding="utf-8")
         store = miner_hearth.SettingsStore(p)
         s = store.get()
@@ -3813,7 +3813,7 @@ class V19MinerHearthTests(V18MinerHearthTests):
         self.assertEqual(s["ui"], {"theme": "dark", "temp_unit": "C", "background": True})
         self.assertEqual(s["layout"], nk_extras.default_layout())
         self.assertEqual(s["coins"]["overrides"], {})
-        bak = ud / "miner_hearth.json.v1.bak"
+        bak = ud / "swarm_hub.json.v1.bak"
         self.assertEqual(json.loads(bak.read_text(encoding="utf-8")), v18)
         self.assertEqual(json.loads(p.read_text(encoding="utf-8"))["schema_version"], miner_hearth.SETTINGS_SCHEMA)
         # Second start: no migration, backup untouched.
@@ -3849,7 +3849,7 @@ for _name in [n for n in dir(V18MinerHearthTests) if n.startswith("test_")]:
 
 
 # ---------------------------------------------------------------------------
-# v1.10 Miner Hearth: miner faults, explainers, Clear/Reset, logs, diagnostics, Details
+# v1.10 Swarm Hub: miner faults, explainers, Clear/Reset, logs, diagnostics, Details
 # ---------------------------------------------------------------------------
 import braiins_api  # noqa: E402
 import nk_faults  # noqa: E402
@@ -4215,7 +4215,7 @@ class V110FaultTests(V18MinerHearthTests):
             self.assertNotIn(secret, txt, secret)
         self.assertIn("192.168.1.x", txt)
         self.assertEqual(body["devices"][0]["faults"][0]["key"], "axeos:overheat_mode")
-        self.assertEqual(body["app_version"], "1.18.0")
+        self.assertEqual(body["app_version"], "1.19.0")
         self.assertEqual(nk_faults.redact({"user": "a", "list": [{"password": "p"}], "bestSessionDiff": 5}),
                          {"user": "[redacted]", "list": [{"password": "[redacted]"}], "bestSessionDiff": 5})
 
@@ -4226,13 +4226,13 @@ class V110FaultTests(V18MinerHearthTests):
         v19 = {"schema_version": 2, "alerts": {"offline": {"enabled": False, "minutes": 5}},
                "webhooks": {"enabled": True, "discord_url": "https://discord.example/x", "types": {"offline": True, "restart": False}},
                "restarts": {"hung": {"enabled": True, "minutes": 20}}, "ui": {"theme": "light", "temp_unit": "F"}}
-        p = ud / "miner_hearth.json"
+        p = ud / "swarm_hub.json"
         p.write_text(json.dumps(v19), encoding="utf-8")
         store = miner_hearth.SettingsStore(p)
         s = store.get()
         self.assertEqual(store.migrated_from, 2)
         self.assertEqual(s["schema_version"], 4)
-        self.assertEqual(json.loads((ud / "miner_hearth.json.v2.bak").read_text(encoding="utf-8")), v19)
+        self.assertEqual(json.loads((ud / "swarm_hub.json.v2.bak").read_text(encoding="utf-8")), v19)
         self.assertFalse(s["alerts"]["offline"]["enabled"])
         self.assertTrue(s["webhooks"]["enabled"])
         self.assertFalse(s["webhooks"]["types"]["restart"])
@@ -4291,7 +4291,7 @@ for _name in [n for n in dir(V18MinerHearthTests) if n.startswith("test_")]:
 
 
 # ---------------------------------------------------------------------------
-# v1.11 Miner Hearth: comprehensive firmware-alert simulation matrix
+# v1.11 Swarm Hub: comprehensive firmware-alert simulation matrix
 # ---------------------------------------------------------------------------
 class V111FaultSimulationTests(V110FaultTests):
     """End-to-end fault simulation across AxeOS, NerdQAxe+, Stock Bitmain, and Braiins OS+."""
@@ -4535,7 +4535,7 @@ for _name in [n for n in dir(V110FaultTests) if n.startswith("test_")]:
 
 
 # ---------------------------------------------------------------------------
-# v1.12 Miner Hearth: safety guards, root-cause diagnostics, pool-user payout,
+# v1.12 Swarm Hub: safety guards, root-cause diagnostics, pool-user payout,
 # Gamma no-tach fan, migration, and 12h rolling pre-fault records
 # ---------------------------------------------------------------------------
 
@@ -5566,7 +5566,7 @@ class TOUEnforcementAndUIConfirmationTests(unittest.TestCase):
             self.assertEqual(st2, 200)
 
         # Fresh FeatureHub reload from disk preserves TOU schedule verbatim
-        reloaded = miner_hearth.SettingsStore(ud.parent / "miner_hearth.json").get()["schedule"]
+        reloaded = miner_hearth.SettingsStore(ud.parent / "swarm_hub.json").get()["schedule"]
         self.assertTrue(reloaded["enabled"])
         self.assertEqual(len(reloaded["windows"]), 1)
         self.assertEqual(reloaded["windows"][0]["axe_max_freq_mhz"], 600)
@@ -6417,7 +6417,7 @@ class V1152SessionBestAndBraiinsFixesTests(unittest.TestCase):
         self.assertIsNone(r2.best_session_diff)
         sb2 = hub.session_best.get("Ant-A")
         self.assertIsNone(sb2["session_best"])
-        self.assertEqual(sb2["source"], "pool_switch")
+        self.assertEqual(sb2["pool_source"], "active_pool")  # v1.18.1: Pool 1's own Best Share (0 = none yet)
         self.assertEqual(sb2["all_time_best"], 5.13e10)
 
         # 3) Restart NK (new FeatureHub loading session_best.json); Pool 1 gets a 2.4M share,
@@ -6432,19 +6432,20 @@ class V1152SessionBestAndBraiinsFixesTests(unittest.TestCase):
         hub2.on_poll(cfg, r3, now[0])
         self.assertEqual(r3.best_session_diff, 2.4e6)
         self.assertEqual(hub2.session_best.get("Ant-A")["session_best"], 2.4e6)
-        self.assertEqual(hub2.session_best.get("Ant-A")["source"], "pool_switch")
+        self.assertEqual(hub2.session_best.get("Ant-A")["pool_source"], "active_pool")
 
-        # 4) Failback to Pool 0 -> must reset again and ignore Pool 0's stale 5.13e10 best_share!
+        # 4) v1.18.1: failback to Pool 0 shows Pool 0's own POOLS Best Share (what the miner shows), no reset
         now[0] += 30
         r4 = mk_ant_reading(5.13e10, 50090, pools0, last_diff=1.0e5)
         hub2.on_poll(cfg, r4, now[0])
-        self.assertIsNone(r4.best_session_diff)
+        self.assertEqual(r4.best_session_diff, 5.13e10)
 
-        # New real share on Pool 0 updates post-switch session best without reverting to 5.13e10
+        # a smaller new share on Pool 0 doesn't replace the pool's best
         now[0] += 30
         r5 = mk_ant_reading(5.13e10, 50120, pools0, last_diff=3.1e6, estimated=False)
         hub2.on_poll(cfg, r5, now[0])
-        self.assertEqual(r5.best_session_diff, 3.1e6)
+        self.assertEqual(r5.best_session_diff, 5.13e10)
+        self.assertEqual(hub2.session_best.get("Ant-A")["since_boot_best"], 5.13e10)
 
         # 5) Worker edit on same pool index/URL also resets session best
         now[0] += 30
@@ -6718,16 +6719,16 @@ class V1153ActivePoolSessionBestTests(unittest.TestCase):
         hub.on_poll(cfg, r2, now[0])
         self.assertEqual(r2.best_session_diff, 128_000.0)
 
-        # 3) Failback to Pool A (already seen in this boot, POOLS[0] still 51.3G!) -> resets via saved baseline!
+        # 3) v1.18.1: failback to Pool A (already used this boot) shows POOLS[0] Best Share, like the miner does
         now[0] += 30
         r3 = mk(5.13e10, 50060, p_a, last_diff=16_384.0)
         hub.on_poll(cfg, r3, now[0])
-        self.assertIsNone(r3.best_session_diff)
+        self.assertEqual(r3.best_session_diff, 5.13e10)
 
-        # 4) Restart NK; failback protection still holds and ignores stale 51.3G while tracking new 2.1M share
+        # 4) Restart Swarm Hub: still the active pool's value, not a post-switch share
         now[0] += 30
         hub2 = self._hub(now)
         r4 = mk(5.13e10, 50090, p_a, last_diff=2_100_000.0)
         hub2.on_poll(cfg, r4, now[0])
-        self.assertEqual(r4.best_session_diff, 2_100_000.0)
+        self.assertEqual(r4.best_session_diff, 5.13e10)
         self.assertEqual(hub2.session_best.get("Ant-FB")["all_time_best"], 5.13e10)

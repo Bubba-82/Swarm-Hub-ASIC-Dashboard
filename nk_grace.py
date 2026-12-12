@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Miner Hearth v1.15.5: expected-transition / maintenance grace (stdlib only).
+"""Swarm Hub v1.15.5: expected-transition / maintenance grace (stdlib only).
 
-Normal maintenance such as a pool switch, a restart Miner Hearth issued itself, or the
+Normal maintenance such as a pool switch, a restart Swarm Hub issued itself, or the
 user's own "pause alerts" should not raise fault alerts for the parts that are normal
 while a miner restarts: going offline for a minute, 0 GH/s while the ASICs initialise,
 "pool not connected", a -1 °C temperature before the sensor is read, a fan at 0 RPM in
@@ -11,11 +11,11 @@ How it works (generic for AxeOS / NerdQAxe / Braiins / stock Bitmain):
 
 * Every poll the configured pool set (primary + fallback URL, port and user, or the
   CGMiner pool list) is compared with the last one seen. A change of the *configured*
-  pools, made in Miner Hearth or outside it (AxeOS web UI, app), is a pool change. A
+  pools, made in Swarm Hub or outside it (AxeOS web UI, app), is a pool change. A
   failover (same configured pools, the miner just uses its fallback) is not a change,
   so the fallback-pool alert keeps working for real failovers.
 * Uptime going backwards is a reboot. A reboot that coincides with, or follows (within
-  an hour), a pool change, or follows a restart Miner Hearth itself issued, opens a
+  an hour), a pool change, or follows a restart Swarm Hub itself issued, opens a
   grace window (default 10 min).
 * During grace, offline / hashrate-drop / no-shares / fallback-pool / pool-rejects
   alerts and the boot-transient faults are suppressed (logged as alert_suppressed).
@@ -65,7 +65,7 @@ BOOT_TRANSIENT_FAULTS = {
 EARLY_BOOT_FAULTS = {"axeos:fan_stalled", "nerd:fan_stalled", "nerd:fan_low_rpm"}
 EARLY_BOOT_SEC = 90.0
 
-KIND_LABELS = {"pool_change": "pool switch", "nk_restart": "restart by Miner Hearth", "nk_pool_change": "pool change from Miner Hearth",
+KIND_LABELS = {"pool_change": "pool switch", "nk_restart": "restart by Swarm Hub", "nk_pool_change": "pool change from Swarm Hub",
                "manual": "maintenance pause", "firmware_update": "firmware update", "settings_change": "settings change"}
 
 RECOVER_POLLS = 2
@@ -240,7 +240,7 @@ class MaintenanceGrace:
         return g
 
     def expect(self, name: str, kind: str, reason: str, settings: dict[str, Any], now: Optional[float] = None) -> Optional[dict[str, Any]]:
-        """Miner Hearth itself is about to restart / reconfigure this miner."""
+        """Swarm Hub itself is about to restart / reconfigure this miner."""
         s = normalize_settings(settings)
         if not s["grace_enabled"]:
             return None

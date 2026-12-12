@@ -1,4 +1,4 @@
-"""Miner Hearth v1.15.4 dashboard additions: full event / telemetry log settings and export."""
+"""Swarm Hub v1.15.4 dashboard additions: full event / telemetry log settings and export."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ NK115_SETTINGS_HTML = r"""
 """
 
 NK115_JS = r"""
-/* ================= Miner Hearth v1.15.4: full event log ================= */
+/* ================= Swarm Hub v1.15.4: full event log ================= */
 const NK115 = {filled: false, lastStatus: 0};
 function nk115Fill(nk) {
   const e = (nk.settings || {}).eventlog; if (!e || !$("nk_el_en")) return;
@@ -50,7 +50,7 @@ function nk115B64(buf) {
 async function nk115Export() {
   const rng = $("nk_el_range").value; const anon = $("nk_el_anon").checked ? "1" : "0";
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  const fname = `miner-hearth-full-log-${rng}-${stamp}.zip`;
+  const fname = `swarm-hub-full-log-${rng}-${stamp}.zip`;
   nkNote("nkEventLogNote", "Preparing export…");
   try {
     const r = await fetch(`/api/nk/eventlog/export?range=${encodeURIComponent(rng)}&anon=${anon}`, {cache: "no-store"});

@@ -1,11 +1,11 @@
-"""Miner Hearth v1.15.5 dashboard additions: maintenance grace (pool switches / restarts are not faults)."""
+"""Swarm Hub v1.15.5 dashboard additions: maintenance grace (pool switches / restarts are not faults)."""
 
 from __future__ import annotations
 
 NK1155_SETTINGS_HTML = r"""
       <div class="settings-box nk-set" id="nkSetMaintenance">
         <h3>Pool Switches &amp; Restarts (no false alarms)</h3>
-        <label class="nk-row"><input type="checkbox" id="nk_mg_en"> Recognise pool switches and restarts (by Miner Hearth or done on the miner itself) and pause the alerts that are normal while a miner restarts</label>
+        <label class="nk-row"><input type="checkbox" id="nk_mg_en"> Recognise pool switches and restarts (by Swarm Hub or done on the miner itself) and pause the alerts that are normal while a miner restarts</label>
         <div class="nk-row"><label>Pause those alerts for up to</label><input type="number" id="nk_mg_min" min="1" max="60" step="1" style="width:70px"><label>min (ends early once the miner is hashing and sending shares again)</label></div>
         <label class="nk-row"><input type="checkbox" id="nk_mg_boot"> Ignore start-up readings (sensor -1 °C, pool not connected yet, 0 GH/s) for the first</label>
         <div class="nk-row"><input type="number" id="nk_mg_boot_s" min="30" max="900" step="10" style="width:70px"><label>seconds after any reboot</label></div>
@@ -15,7 +15,7 @@ NK1155_SETTINGS_HTML = r"""
 """
 
 NK1155_JS = r"""
-/* ================= Miner Hearth v1.15.5: maintenance grace ================= */
+/* ================= Swarm Hub v1.15.5: maintenance grace ================= */
 const NK1155 = {filled: false};
 function nk1155Fill(nk) {
   const m = ((nk.settings || {}).alerts || {}).maintenance; if (!m || !$("nk_mg_en")) return;

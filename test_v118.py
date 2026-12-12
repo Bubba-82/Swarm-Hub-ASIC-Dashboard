@@ -235,15 +235,15 @@ class DockerDetectionTests(unittest.TestCase):
     def test_two_pools_two_nodes(self):
         a, b = make_logdir(self.base / "a"), make_logdir(self.base / "b")
         (b / "pool" / "pool.status").write_text(POOL_STATUS.replace('"Workers": 3', '"Workers": 7'))
-        fake = FakeDocker([{"ID": "ca", "Names": "ckpool-btc", "Image": "ckpool"}, {"ID": "cb", "Names": "ckpool-xec", "Image": "ckpool"}],
-                          {"ca": inspect_doc("ca", "ckpool-btc", [(str(a), "/ckpool/logs")]),
-                           "cb": inspect_doc("cb", "ckpool-xec", [(str(b), "/ckpool/logs")])},
+        fake = FakeDocker([{"ID": "ca", "Names": "ckpool-first", "Image": "ckpool"}, {"ID": "cb", "Names": "ckpool-second", "Image": "ckpool"}],
+                          {"ca": inspect_doc("ca", "ckpool-first", [(str(a), "/ckpool/logs")]),
+                           "cb": inspect_doc("cb", "ckpool-second", [(str(b), "/ckpool/logs")])},
                           files={"ca": {"/ckpool/ckpool.conf": CONF.encode()},
                                  "cb": {"/ckpool/ckpool.conf": CONF.replace("127.0.0.1:8332", "host.docker.internal:8331").encode()}})
         f = self.finder(fake)
         self.assertEqual(f.stats(node())["workers"], 3)
         self.assertEqual(f.stats(node(port=8331))["workers"], 7)
-        self.assertEqual(f.stats(node(port=8331))["detected"], "Auto-detected from container ckpool-xec")
+        self.assertEqual(f.stats(node(port=8331))["detected"], "Auto-detected from container ckpool-second")
 
     def test_docker_missing_or_stopped(self):
         f = ps.PoolFinder(docker=ps.Docker(run=lambda c, t: (0, b""), exe="", http=None, socket_path="/nonexistent"),
@@ -415,10 +415,10 @@ class UiTests(unittest.TestCase):
             self.assertIn(s, h)
 
     def test_packaging(self):
-        spec = (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8")
+        spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         for s in ('"nk_poolstats"', '"nk_ui118"', '"test_v118"'):
             self.assertIn(s, spec)
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.18.0")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
         self.assertIn("## v1.18.0", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_no_subprocess_outside_nk_proc(self):

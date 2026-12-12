@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Miner Hearth v1.15.5: block-found notifications reach every webhook, for any coin.
+"""Tests for Swarm Hub v1.15.5: block-found notifications reach every webhook, for any coin.
 
 All data is synthetic: addresses are generated from made-up key hashes, machine names and pool
 hosts are invented, and the block explorer is a local fake.
@@ -225,7 +225,7 @@ class DetectionTests(Base):
         self.assertEqual(len(self.block_msgs("Block Confirmed")), 1, self.discord())
 
     def test_unrelated_coin_job_does_not_raise_false_xec_blocks(self):
-        """Machine set to XEC but now on a coin Miner Hearth does not know (tiny job difficulty)."""
+        """Machine set to XEC but now on a coin Swarm Hub does not know (tiny job difficulty)."""
         self.hub = self.make_hub(overrides={"Axe One": "XEC"})
         cfg = self.cfg()
         raw = dict(axe_raw(1.0e8), networkDifficulty=1048576.0, stratumURL="other.pool.example", blockHeight=5_000_000)

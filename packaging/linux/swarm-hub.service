@@ -1,0 +1,11 @@
+# systemd user unit: systemctl --user enable --now swarm-hub
+[Unit]
+Description=Swarm Hub miner dashboard
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/swarm-hub --dashboard
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

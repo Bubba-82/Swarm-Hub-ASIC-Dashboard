@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprehensive tests for Miner Hearth v1.13 (Tier-1 adapters, multi-algo, chart axes, compat capture)."""
+"""Comprehensive tests for Swarm Hub v1.13 (Tier-1 adapters, multi-algo, chart axes, compat capture)."""
 
 from __future__ import annotations
 

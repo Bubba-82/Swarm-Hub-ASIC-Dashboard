@@ -1,8 +1,8 @@
 id: miner-hearth
-name: Miner Hearth
+name: Swarm Hub
 tagline: Dashboard, alerts and careful autotuning for home ASIC miners
 description: >-
-  Miner Hearth watches the ASIC miners on your network (AxeOS machines such as Bitaxe and
+  Swarm Hub watches the ASIC miners on your network (AxeOS machines such as Bitaxe and
   NerdQAxe, Antminer, Braiins OS, Avalon, Whatsminer and others): hashrate, temperatures,
   shares, pools and block-found alerts, with an optional autotuner that is off until you turn it
   on per machine. Optional node monitoring watches Bitcoin Core / Knots (or another coin's node
@@ -12,7 +12,7 @@ description: >-
   uploaded.
 version: 1.17.0
 category: Mining infrastructure
-developer: Miner Hearth contributors
+developer: Swarm Hub contributors
 website: https://github.com/<github-user>/<repo>
 repo: https://github.com/<github-user>/<repo>
 support: https://github.com/<github-user>/<repo>/issues

@@ -1,9 +1,9 @@
 # Licence and image record
 
-- Upstream: Miner Hearth 1.17.0 — MIT
+- Upstream: Swarm Hub 1.17.0 — MIT
   - Source: https://github.com/<github-user>/<repo>/tree/v1.17.0
   - Licence: https://github.com/<github-user>/<repo>/blob/v1.17.0/LICENSE
-  - Notice: the MIT notice in LICENSE ("Copyright (c) 2026 Miner Hearth contributors")
+  - Notice: the MIT notice in LICENSE ("Copyright (c) 2026 Swarm Hub contributors")
 - Container: official `ghcr.io/<github-user>/miner-hearth:1.17.0`, built from the upstream
   repository's Dockerfile by its `.github/workflows/docker.yml` (base image `python:3.12-slim`,
   Python Software Foundation licence; Debian packages under their own licences)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Miner Hearth v1.9/v1.10/v1.11 building blocks (stdlib only).
+"""Swarm Hub v1.9/v1.10/v1.11 building blocks (stdlib only).
 
   * SessionBestTracker  - session best share since the miner's last restart + all-time best
   * PoolHealth          - rejected/stale share rate per machine (rolling window) -> alert
@@ -27,6 +27,8 @@ from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+import nk_layout
 
 LOG = logging.getLogger("autotune.minerhearth")
 
@@ -78,17 +80,14 @@ def format_temp(c: Optional[float], unit: str = "C", digits: int = 1) -> str:
 
 CARD_FIELD_KEYS = [
     "faults", "hashrate", "asic_temp", "vr_temp", "fans", "ambient_temp", "frequency", "core_voltage",
-    "power_efficiency", "error_rate", "last_share", "shares_best_diff", "session_best", "pool_health",
-    "profit", "block_odds", "chip_health", "wifi_system", "asic_domains", "s19_boards",
+    "power_efficiency", "error_rate", "last_share", "session_time", "shares_best_diff", "session_best", "pool_health",
+    "card_profit", "card_block_odds", "chip_health", "wifi_system", "asic_domains", "s19_boards",
     "firmware_badge", "sparklines", "voltage_reason", "manual_control", "s19_tuner", "pool_info", "action_log",
 ]
 SUMMARY_FIELD_KEYS = ["online", "hashrate", "power", "efficiency", "hottest_chip", "hottest_vr", "best_share"]
-SECTION_KEYS = ["summary", "econ", "coins", "charts", "compare", "pools", "cards", "tuning_log", "fault_history", "logs"]
-SECTION_LABELS = {
-    "summary": "Fleet summary bar", "econ": "Power cost & odds bar", "coins": "Block odds per coin",
-    "charts": "History charts", "compare": "Fleet comparison table", "pools": "Pool comparison",
-    "cards": "Machine cards", "tuning_log": "Tuning log", "fault_history": "Fault history", "logs": "Recent log",
-}
+# v1.18.1.8: every top-level dashboard panel is a "section" (registry in nk_layout.py, in today's page order).
+SECTION_KEYS = list(nk_layout.PANEL_KEYS)
+SECTION_LABELS = dict(nk_layout.PANEL_LABELS)
 
 
 def normalize_order(raw: Any, known: list[str]) -> list[str]:
@@ -106,16 +105,19 @@ def normalize_order(raw: Any, known: list[str]) -> list[str]:
     return out
 
 
-def default_layout() -> dict[str, list[str]]:
-    return {"card_fields": list(CARD_FIELD_KEYS), "summary_fields": list(SUMMARY_FIELD_KEYS), "sections": list(SECTION_KEYS)}
+def default_layout() -> dict[str, Any]:
+    return {"card_fields": list(CARD_FIELD_KEYS), "summary_fields": list(SUMMARY_FIELD_KEYS), "sections": list(SECTION_KEYS),
+            "panels": nk_layout.default_panels(), "hidden_fields": nk_layout.default_hidden_fields()}
 
 
-def normalize_layout(raw: Any) -> dict[str, list[str]]:
+def normalize_layout(raw: Any) -> dict[str, Any]:
     r = raw if isinstance(raw, dict) else {}
     return {
         "card_fields": normalize_order(r.get("card_fields"), CARD_FIELD_KEYS),
         "summary_fields": normalize_order(r.get("summary_fields"), SUMMARY_FIELD_KEYS),
         "sections": normalize_order(r.get("sections"), SECTION_KEYS),
+        "panels": nk_layout.normalize_panels(r.get("panels")),
+        "hidden_fields": nk_layout.normalize_hidden_fields(r.get("hidden_fields")),
     }
 
 
@@ -130,7 +132,7 @@ class SessionBestTracker:
     mining process started, i.e. a session value. When it is present it is used as is
     (source "api"). Otherwise the session best is derived from pool best-share /
     last-share difficulties since the last restart, detected by uptime going down.
-    The all-time best is the highest value Miner Hearth has seen (persisted).
+    The all-time best is the highest value Swarm Hub has seen (persisted).
     """
 
     def __init__(self, path: Optional[Path]):
@@ -190,6 +192,7 @@ class SessionBestTracker:
                 "api_best_baseline": None,
                 "pool_best_baseline": None,
                 "seen_pools": {},
+                "since_boot_best": None,
             })
             if not isinstance(st.get("seen_pools"), dict):
                 st["seen_pools"] = {}
@@ -209,6 +212,8 @@ class SessionBestTracker:
                 last = st.get("last_uptime")
                 if last is not None and float(uptime_sec) + 60 < float(last):
                     restarted = True
+                elif st.get("boot_ts") and (now - float(uptime_sec)) > float(st["boot_ts"]) + 300:
+                    restarted = True  # v1.18.1.3: rebooted while Swarm Hub wasn't watching (uptime grew past the old value)
                 if restarted:
                     st["pool_switched"] = False
                     st["api_best_baseline"] = None
@@ -217,6 +222,9 @@ class SessionBestTracker:
                     seen_pools.clear()
                     st["session_best"] = None
                     st["session_start_ts"] = now - float(uptime_sec)
+                    st["switch_ts"] = None
+                    st["pool_first_ts"] = {}
+                    st["active_pool_key"] = ""  # v1.18.1.3: the first pool after a boot is not a "switch"
                     changed = True
                 elif st.get("session_start_ts") is None:
                     st["session_start_ts"] = now - float(uptime_sec)
@@ -228,6 +236,10 @@ class SessionBestTracker:
             if pk:
                 if not prev_pk:
                     st["active_pool_key"] = pk
+                    pft0 = st.get("pool_first_ts")
+                    if not isinstance(pft0, dict):
+                        pft0 = st["pool_first_ts"] = {}
+                    pft0.setdefault(pk, 0)  # in use since boot (0 = boot)
                     changed = True
                 elif pk != prev_pk:
                     pool_switched_now = True
@@ -238,6 +250,13 @@ class SessionBestTracker:
                     st["active_pool_key"] = pk
                     st["pool_switched"] = True
                     st["session_start_ts"] = now
+                    st["switch_ts"] = now  # v1.18.1.3: kept (persisted) so "Session since" = later of boot / pool switch
+                    pft = st.setdefault("pool_first_ts", {})
+                    if not isinstance(pft, dict):
+                        pft = st["pool_first_ts"] = {}
+                    pft.setdefault(prev_pk, 0)
+                    if pk not in pft:
+                        pft[pk] = now  # first use of this pool since boot
                     st["api_best_baseline"] = float(api_session_best) if (api_session_best is not None and api_session_best > 0) else None
                     st["source"] = "pool_switch"
                     if prefer_active_pool_best:
@@ -328,6 +347,42 @@ class SessionBestTracker:
                         changed = True
                 st["source"] = "derived"
 
+            if prefer_active_pool_best:
+                # v1.18.1 (Braiins / CGMiner Antminers): the session best is the active pool's POOLS[i] "Best Share",
+                # the value the miner's own page shows, including after a failback to a pool already used since
+                # boot. The summary "Best Share" (since the miner booted, all pools) is kept next to it.
+                if api_session_best is not None and api_session_best > 0:
+                    if st.get("since_boot_best") != float(api_session_best):
+                        st["since_boot_best"] = float(api_session_best)
+                        changed = True
+                if restarted:
+                    st["since_boot_best"] = float(api_session_best) if (api_session_best is not None and api_session_best > 0) else None
+                if has_active_pool_best:
+                    val = float(active_pool_best) if (active_pool_best is not None and float(active_pool_best) > 0) else None
+                    if (st.get("session_best") != val or st.get("pool_source") != "active_pool" or st.get("pool_switched")):
+                        changed = True
+                    st["session_best"] = val
+                    st["pool_source"] = "active_pool"
+                    st["pool_switched"] = False
+                    st["source"] = "api" if (api_session_best is not None and api_session_best > 0) else "derived"
+                    # v1.18.1.3: the miner's per-pool Best Share counts from when that pool was first used since
+                    # boot, so the session starts then (a pool switched to after boot), else at boot.
+                    st["switch_ts"] = ((st.get("pool_first_ts") or {}).get(pk) or None) if pk else None
+
+            # v1.18.1.3: the session starts at the later of the last boot and the last pool switch.
+            if uptime_sec is not None:
+                boot_ts = now - float(uptime_sec)
+                st["boot_ts"] = boot_ts
+                sw = st.get("switch_ts")
+                start = max(boot_ts, float(sw)) if sw else boot_ts
+                old = st.get("session_start_ts")
+                if old is None or abs(float(old) - start) > 120:  # uptime jitter doesn't move it
+                    st["session_start_ts"] = start
+                    changed = True
+            elif st.get("switch_ts") and (st.get("session_start_ts") or 0) < float(st["switch_ts"]):
+                st["session_start_ts"] = float(st["switch_ts"])
+                changed = True
+
             if pk:
                 prev_seen = seen_pools.get(pk)
                 cur_seen_val = max(
@@ -340,6 +395,11 @@ class SessionBestTracker:
                     changed = True
 
             sb = st.get("session_best")
+            sbb = st.get("since_boot_best")
+            if sbb is not None and (st.get("all_time_best") is None or float(sbb) > float(st["all_time_best"])):
+                st["all_time_best"] = float(sbb)
+                st["all_time_ts"] = now
+                changed = True
             if sb is not None and (st.get("all_time_best") is None or sb > float(st["all_time_best"])):
                 st["all_time_best"] = sb
                 st["all_time_ts"] = now
@@ -757,8 +817,11 @@ class RestartManager:
 # ---------------------------------------------------------------------------
 
 WEBHOOK_TYPES = ["block_confirmed", "block_possible", "offline", "hashrate_drop", "fallback_pool", "no_shares",
-                 "pool_rejects", "chip_wear", "restart", "recovered", "hardware_fault", "node"]
-WEBHOOK_DEFAULT_ON = {"block_confirmed", "block_possible", "offline", "hashrate_drop", "fallback_pool", "no_shares", "pool_rejects", "chip_wear", "restart", "node"}
+                 "pool_rejects", "chip_wear", "restart", "recovered", "hardware_fault", "node",
+                 # v1.18.1.7 (each is only sent when its own feature is turned on)
+                 "internet_down", "internet_back", "early_warning", "weekly_summary"]
+WEBHOOK_DEFAULT_ON = {"block_confirmed", "block_possible", "offline", "hashrate_drop", "fallback_pool", "no_shares", "pool_rejects", "chip_wear", "restart", "node",
+                      "internet_down", "internet_back", "early_warning", "weekly_summary"}
 WEBHOOK_SECRET_KEYS = ("discord_url", "telegram_token", "ntfy_url", "ntfy_token")
 
 Poster = Callable[[str, bytes, dict[str, str], float], Any]
@@ -803,7 +866,7 @@ def _extract_http_error_detail(raw_bytes: bytes) -> str:
 
 
 def default_poster_detail(url: str, body: bytes, headers: dict[str, str], timeout: float = 10.0) -> tuple[int, str]:
-    req = urllib.request.Request(url, data=body, headers=dict(headers, **{"User-Agent": "MinerHearth/1.15"}), method="POST")
+    req = urllib.request.Request(url, data=body, headers=dict(headers, **{"User-Agent": "SwarmHub/1.15"}), method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - user-configured https URL
             return int(resp.status), ""
@@ -828,7 +891,7 @@ def _valid_https(url: str) -> bool:
 
 def build_webhook_requests(cfg: dict[str, Any], ev: dict[str, Any]) -> list[tuple[str, str, bytes, dict[str, str]]]:
     """[(service, url, body, headers)] for every configured service."""
-    title = str(ev.get("title") or "Miner Hearth")
+    title = str(ev.get("title") or "Swarm Hub")
     msg = str(ev.get("message") or "")
     level = ev.get("level")
     out = []
@@ -836,7 +899,7 @@ def build_webhook_requests(cfg: dict[str, Any], ev: dict[str, Any]) -> list[tupl
         kind = ev.get("kind")
         emoji = ("\u2705 " if kind == "block_confirmed" else "\u26CF\uFE0F " if kind == "block_possible" else
                  "\U0001F389 " if level == "block" else "\u26A0\uFE0F " if level == "problem" else "")
-        body = json.dumps({"username": "Miner Hearth", "content": f"{emoji}**{title}**\n{msg}"[:1900]}).encode()
+        body = json.dumps({"username": "Swarm Hub", "content": f"{emoji}**{title}**\n{msg}"[:1900]}).encode()
         out.append(("discord", cfg["discord_url"], body, {"Content-Type": "application/json"}))
     tok, chat = str(cfg.get("telegram_token") or "").strip(), str(cfg.get("telegram_chat_id") or "").strip()
     if tok and chat and re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", tok):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mining economics and probability helpers for Miner Hearth v1.13 (stdlib only).
+"""Mining economics and probability helpers for Swarm Hub v1.13 (stdlib only).
 
 All "earned" numbers are EXPECTED VALUES (long-run averages), not guarantees.
 Supports SHA-256d, Scrypt (incl. LTC+DOGE merged), kHeavyHash, Blake3, Eaglesong,

@@ -61,7 +61,7 @@ class DashboardUiTests(unittest.TestCase):
         self.assertIn('<input type="checkbox" id="nk_ui_bg" onchange="nk1171SaveBg()"><span>Dashboard background</span>', html)
         box = html[html.index('id="nkSetAppearance"'):]
         self.assertLess(box.index('id="nk_ui_bg"'), box.index('id="nkSetLayout"'), "toggle sits in the Appearance box")
-        self.assertIn(f'<footer class="mh-footer" id="mhFooter">Miner Hearth <span id="mhFooterVersion">v{autotune.APP_VERSION}</span></footer>', html)
+        self.assertIn(f'<footer class="mh-footer" id="mhFooter">Swarm Hub <span id="mhFooterVersion">v{autotune.APP_VERSION}</span></footer>', html)
         self.assertIn('if (typeof nk1171Render === "function") nk1171Render(data);', html)
         self.assertIn('href="/mh/background.css"', html)
         self.assertIn("function nk1171ApplyBg", html)
@@ -278,7 +278,7 @@ class PublishKitTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_spec_and_docker_ship_the_asset(self):
-        spec = (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8")
+        spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         self.assertIn('(os.path.join(ROOT, "assets", "dashboard-bg.jpg"), "assets")', spec)
         self.assertIn('"nk_ui1171"', spec)
         self.assertIn('"test_v1171"', spec)

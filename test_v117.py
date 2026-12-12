@@ -1,4 +1,4 @@
-"""v1.17.0 tests: the rename to Miner Hearth (no old product name in user-facing files), migration from the old
+"""v1.17.0 tests: the rename to Swarm Hub (no old product name in user-facing files), migration from the old
 name's data folders, live-update compatibility, node monitoring (mocked RPC / REST / Electrum, fake /proc and
 /sys), the headless mode, trusted networks, and the Umbrel / 5tratumOS / Docker packaging files.
 All data is synthetic."""
@@ -74,19 +74,19 @@ class RenameTests(unittest.TestCase):
 
     def test_dashboard_html_and_names(self):
         self.assertIsNone(OLD.search(dashboard.DASHBOARD_HTML))
-        self.assertIn("<title>Miner Hearth", dashboard.DASHBOARD_HTML)
-        self.assertIn('"MinerHearth.exe"', (ROOT / "miner_dashboard.py").read_text(encoding="utf-8"))
-        self.assertEqual(miner_dashboard.APP_NAME, "Miner Hearth")
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.18.0")
+        self.assertIn("<title>Swarm Hub", dashboard.DASHBOARD_HTML)
+        self.assertIn('"SwarmHub.exe"', (ROOT / "miner_dashboard.py").read_text(encoding="utf-8"))
+        self.assertEqual(miner_dashboard.APP_NAME, "Swarm Hub")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
 
     def test_installer_and_spec_names(self):
         nsi = (ROOT / "packaging" / "installer.nsi").read_text(encoding="utf-8")
-        self.assertIn('!define EXE "MinerHearth.exe"', nsi)
-        self.assertIn("$LOCALAPPDATA\\Programs\\Miner Hearth", nsi.replace("${APPNAME}", "Miner Hearth"))
+        self.assertIn('!define EXE "SwarmHub.exe"', nsi)
+        self.assertIn("$LOCALAPPDATA\\Programs\\Swarm Hub", nsi.replace("${APPNAME}", "Swarm Hub"))
         self.assertIn("Uninstall\\MinerHearth", nsi)
         self.assertIn("SecLegacy", nsi)
-        spec = (ROOT / "packaging" / "MinerHearth.spec").read_text(encoding="utf-8")
-        self.assertIn('name="MinerHearth"', spec)
+        spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
+        self.assertIn('name="SwarmHub"', spec)
         for mod in ("miner_hearth", "nk_legacy", "nk_nodes", "nk_ui117"):
             self.assertIn(f'"{mod}"', spec)
         self.assertIn('"test_v117"', spec)
@@ -95,7 +95,7 @@ class RenameTests(unittest.TestCase):
     def test_shipped_config_has_no_devices(self):
         cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["devices"], [])
-        self.assertIn("v1.18.0", cfg["_comment"])
+        self.assertIn("v1.19.0", cfg["_comment"])
 
 
 class MigrationTests(unittest.TestCase):
@@ -114,8 +114,8 @@ class MigrationTests(unittest.TestCase):
         (self.old / "logs" / "autotune.log").write_text("old log\n")
         (self.old / "config.json").write_text(json.dumps({"_comment": "old", "devices": [], "scan_subnet": "192.0.2.0/24"}))
         self.shipped = self.base / "shipped.json"
-        self.shipped.write_text(json.dumps({"_comment": "Miner Hearth v1.17.0", "devices": []}))
-        self.new = self.base / "Miner Hearth"
+        self.shipped.write_text(json.dumps({"_comment": "Swarm Hub v1.17.0", "devices": []}))
+        self.new = self.base / "Swarm Hub"
         self.new.mkdir()
         self.snapshot = self._tree(self.old)
 
@@ -136,10 +136,10 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue((ud / "logs" / "nk-events-2026-11-01.jsonl").is_file())
         self.assertTrue((self.new / "logs" / "autotune.log").is_file())
         self.assertFalse((ud / "updates").exists(), "old live-update files must not be copied")
-        self.assertEqual(json.loads((ud / "miner_hearth.json").read_text())["ui"]["theme"], "light")
+        self.assertEqual(json.loads((ud / "swarm_hub.json").read_text())["ui"]["theme"], "light")
         cfg = json.loads((self.new / "config.json").read_text())
         self.assertEqual(cfg["scan_subnet"], "192.0.2.0/24")
-        self.assertEqual(cfg["_comment"], "Miner Hearth v1.17.0")
+        self.assertEqual(cfg["_comment"], "Swarm Hub v1.17.0")
         self.assertTrue(rec["config"])
         saved = json.loads((ud / "migration.json").read_text())
         self.assertEqual(saved["source"], str(self.old))
@@ -173,7 +173,8 @@ class MigrationTests(unittest.TestCase):
         reg = {(nk_legacy.HEARTH_REG_KEY, "LegacyDataDir"): str(self.base / "recorded"),
                (nk_legacy.LEGACY_UNINSTALL_KEY, "InstallLocation"): '"' + str(self.base / "oldinstall") + '"'}
         c = nk_legacy.candidate_dirs(self.new, env=env, reg_read=lambda k, v: reg.get((k, v), ""))
-        self.assertEqual(c[:4], [self.base / "recorded", self.base / "oldinstall", self.base / "envhome",
+        self.assertEqual(c[:5], [self.base / "recorded", self.base / "oldinstall", self.base / "envhome",
+                                 self.base / "LAD" / "Programs" / "Miner Hearth",  # v1.19.0
                                  self.base / "LAD" / "Programs" / "Nonce Keeper"])
         self.assertIn(self.base / "miner-autotune", c)   # portable folder next to the new one
         self.assertIn(self.base / "Nonce Keeper", c)
@@ -184,7 +185,7 @@ class MigrationTests(unittest.TestCase):
         ud.mkdir()
         (ud / "nonce_keeper.json").write_text('{"schema": 3}')
         self.assertTrue(nk_legacy.ensure_settings_file(ud))
-        self.assertTrue((ud / "miner_hearth.json").is_file())
+        self.assertTrue((ud / "swarm_hub.json").is_file())
         self.assertTrue((ud / "nonce_keeper.json").is_file())
         self.assertFalse(nk_legacy.ensure_settings_file(ud))
 
@@ -595,7 +596,7 @@ class HeadlessTests(unittest.TestCase):
                 self.assertEqual(data["access"], {"remote": False, "read_only": False})
                 self.assertIn("nodes", data["nk"])
                 html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).read().decode()
-                self.assertIn("<title>Miner Hearth", html)
+                self.assertIn("<title>Swarm Hub", html)
                 p.send_signal(signal.SIGTERM)
                 self.assertEqual(p.wait(timeout=30), 0)
                 self.assertTrue((Path(t) / "config.json").is_file())

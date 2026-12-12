@@ -1,10 +1,10 @@
-; Miner Hearth per-user Windows installer (NSIS 3, Unicode). Build on Linux or Windows:
-;   makensis -DVERSION=1.18.0 -DSTAGE=<folder with MinerHearth.exe etc> -DOUTFILE=MinerHearth-Setup-v1.18.0.exe packaging/installer.nsi
-; Installs to %LOCALAPPDATA%\Programs\Miner Hearth without admin rights. userdata\, logs\ and config.json
+; Swarm Hub per-user Windows installer (NSIS 3, Unicode). Build on Linux or Windows:
+;   makensis -DVERSION=1.19.0 -DSTAGE=<folder with SwarmHub.exe etc> -DOUTFILE=SwarmHub-Setup-v1.19.0.exe packaging/installer.nsi
+; Installs to %LOCALAPPDATA%\Programs\Swarm Hub without admin rights. userdata\, logs\ and config.json
 ; are never overwritten on upgrade and are kept on uninstall unless the user ticks the delete option.
 ; v1.17.0 rename: the "Move from the old name" section (ticked by default when an old install exists) removes
 ; the old program's shortcuts, sign-in entry, uninstall entry and program files, but never its userdata\,
-; logs\ or config.json. It records that folder (HKCU\Software\Miner Hearth, LegacyDataDir); Miner Hearth
+; logs\ or config.json. It records that folder (HKCU\Software\Swarm Hub, LegacyDataDir); Swarm Hub
 ; copies the data from there on its first start (nk_legacy.py) and leaves the old folder as it was.
 Unicode true
 SetCompressor /SOLID lzma
@@ -18,18 +18,22 @@ ManifestDPIAware true
   !error "pass -DSTAGE=<payload folder>"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "MinerHearth-Setup-v${VERSION}.exe"
+  !define OUTFILE "SwarmHub-Setup-v${VERSION}.exe"
 !endif
 !ifndef VERSION4
   !define VERSION4 "${VERSION}.0"
 !endif
 
-!define APPNAME "Miner Hearth"
-!define PUBLISHER "Miner Hearth"
-!define EXE "MinerHearth.exe"
+!define APPNAME "Swarm Hub"
+!define PUBLISHER "Swarm Hub"
+!define EXE "SwarmHub.exe"
+; v1.19.0: same uninstall key as Miner Hearth on purpose, so installing Swarm Hub over a Miner Hearth install
+; upgrades it in place (same folder, userdata\ kept; Swarm Hub copies miner_hearth.json to swarm_hub.json on first start).
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MinerHearth"
+!define HEARTH_EXE "MinerHearth.exe"
+!define HEARTH_APPNAME "Miner Hearth"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
-!define HEARTHKEY "Software\Miner Hearth"
+!define HEARTHKEY "Software\Swarm Hub"
 ; the program's name before v1.17.0 (only used to find and tidy up an old install)
 !define OLD_APPNAME "Nonce Keeper"
 !define OLD_EXE "NonceKeeper.exe"
@@ -114,6 +118,19 @@ Section "${APPNAME} (required)" SecMain
   CreateDirectory "$INSTDIR\userdata"
   CreateDirectory "$INSTDIR\logs"
 
+  ; v1.19.0 rename: tidy up the Miner Hearth program file, shortcuts and sign-in entry (never userdata\ or logs\)
+  Delete "$INSTDIR\${HEARTH_EXE}"
+  Delete "$SMPROGRAMS\${HEARTH_APPNAME}\${HEARTH_APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${HEARTH_APPNAME}\Quick start.lnk"
+  Delete "$SMPROGRAMS\${HEARTH_APPNAME}\Uninstall ${HEARTH_APPNAME}.lnk"
+  RMDir "$SMPROGRAMS\${HEARTH_APPNAME}"
+  Delete "$DESKTOP\${HEARTH_APPNAME}.lnk"
+  ReadRegStr $0 HKCU "${RUNKEY}" "MinerHearth"
+  ${If} $0 != ""
+    DeleteRegValue HKCU "${RUNKEY}" "MinerHearth"
+    WriteRegStr HKCU "${RUNKEY}" "SwarmHub" '"$INSTDIR\${EXE}"'
+  ${EndIf}
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
@@ -155,7 +172,7 @@ Section "Move from the old name (${OLD_APPNAME})" SecLegacy
     Sleep 1000
   ${EndIf}
   ${If} $OldDir != ""
-    ; Miner Hearth copies the data from here on its first start (the folder itself is left alone)
+    ; Swarm Hub copies the data from here on its first start (the folder itself is left alone)
     WriteRegStr HKCU "${HEARTHKEY}" "LegacyDataDir" "$OldDir"
     ; old program files only: userdata\, logs\ and config.json are kept
     Delete "$OldDir\${OLD_EXE}"
@@ -170,7 +187,7 @@ Section "Move from the old name (${OLD_APPNAME})" SecLegacy
   ReadRegStr $0 HKCU "${RUNKEY}" "${OLD_RUNVALUE}"
   ${If} $0 != ""
     DeleteRegValue HKCU "${RUNKEY}" "${OLD_RUNVALUE}"
-    WriteRegStr HKCU "${RUNKEY}" "MinerHearth" '"$INSTDIR\${EXE}"'
+    WriteRegStr HKCU "${RUNKEY}" "SwarmHub" '"$INSTDIR\${EXE}"'
   ${EndIf}
   Delete "$SMPROGRAMS\${OLD_APPNAME}\${OLD_APPNAME}.lnk"
   Delete "$SMPROGRAMS\${OLD_APPNAME}\Quick start.lnk"
@@ -193,8 +210,9 @@ Section /o "Desktop shortcut" SecDesktop
 SectionEnd
 
 Section /o "Start ${APPNAME} when I sign in to Windows" SecAutostart
-  WriteRegStr HKCU "${RUNKEY}" "MinerHearth" '"$INSTDIR\${EXE}"'
+  WriteRegStr HKCU "${RUNKEY}" "SwarmHub" '"$INSTDIR\${EXE}"'
   DeleteRegValue HKCU "${RUNKEY}" "MinerAutotune"
+  DeleteRegValue HKCU "${RUNKEY}" "MinerHearth"
   DeleteRegValue HKCU "${RUNKEY}" "${OLD_RUNVALUE}"
 SectionEnd
 

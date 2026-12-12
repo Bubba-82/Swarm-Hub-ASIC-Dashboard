@@ -1,8 +1,8 @@
-"""Miner Hearth v1.17.0 (pool statistics: v1.18.0): node monitoring (opt-in, stdlib only).
+"""Swarm Hub v1.17.0 (pool statistics: v1.18.0): node monitoring (opt-in, stdlib only).
 
 Watches the nodes behind your mining: Bitcoin Core / Knots (and other coins' nodes that speak the same JSON-RPC,
 such as eCash / Bitcoin ABC or CheetahCoin), LND and Core Lightning (REST), Electrum servers (Fulcrum / Electrs,
-Electrum protocol over TCP or SSL), and the computer Miner Hearth runs on (CPU, temperature, memory, disk).
+Electrum protocol over TCP or SSL), and the computer Swarm Hub runs on (CPU, temperature, memory, disk).
 
 * Off until turned on in Settings > Node Monitoring. Nothing is contacted while it is off.
 * Node credentials (RPC password, cookie file path, LND macaroon, CLN rune) are kept in userdata/nodes.json on
@@ -261,7 +261,7 @@ def umbrel_nodes(env: Optional[dict[str, str]] = None) -> list[dict[str, Any]]:
 # Clients
 # ---------------------------------------------------------------------------
 def default_http(url: str, body: Optional[bytes], headers: dict, timeout: float, insecure: bool) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, data=body, headers=dict(headers, **{"User-Agent": "MinerHearth-nodes/1"}),
+    req = urllib.request.Request(url, data=body, headers=dict(headers, **{"User-Agent": "SwarmHub-nodes/1"}),
                                  method="POST" if body is not None else "GET")
     ctx = None
     if url.lower().startswith("https://"):
@@ -482,7 +482,7 @@ def poll_electrum(node: dict[str, Any], sock: SockFn = default_sock) -> dict[str
 
 
 # ---------------------------------------------------------------------------
-# Host statistics (the computer Miner Hearth runs on)
+# Host statistics (the computer Swarm Hub runs on)
 # ---------------------------------------------------------------------------
 class HostStats:
     def __init__(self, proc_root: str = "/proc", sys_root: str = "/sys"):
@@ -752,12 +752,12 @@ class NodeMonitor:
         if s.get("host_stats") and h:
             fp = h.get("disk_free_pct")
             self._cond("host:disk", isinstance(fp, (int, float)) and fp < float(s["low_disk_pct"]), now, 0,
-                       "Low disk space on the Miner Hearth computer",
+                       "Low disk space on the Swarm Hub computer",
                        f"Only {fp}% ({h.get('disk_free_gb')} GB) free on {h.get('disk_path')}.", "Disk space OK again",
                        f"{fp}% free on {h.get('disk_path')}.", on)
             t = h.get("temp_c")
             self._cond("host:temp", isinstance(t, (int, float)) and t >= float(s["temp_max_c"]), now, 300,
-                       "Miner Hearth computer is running hot", f"CPU / board temperature {t} °C (alert at {s['temp_max_c']} °C).",
+                       "Swarm Hub computer is running hot", f"CPU / board temperature {t} °C (alert at {s['temp_max_c']} °C).",
                        "Computer temperature OK again", f"Temperature {t} °C.", on)
 
     # --- output ---

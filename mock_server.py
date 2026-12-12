@@ -14,10 +14,10 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 
-# Captured GET /api/system/info from the user's NerdOCTAxe (NerdQAxePlus v1.0.37.1).
+# Shape of GET /api/system/info on a NerdOCTAxe (NerdQAxePlus v1.0.37.1); names, address, MAC and IP are synthetic.
 # This firmware has no lastSubmittedDiff / lastShareSeconds.
 NERD_V10371_INFO = json.loads(
-    r'''{"asicCount":8,"smallCoreCount":2040,"deviceModel":"NerdOCTAXE-γ","hostip":"192.168.1.23","macAddr":"02:00:00:00:00:01","wifiRSSI":-74,"power":259,"maxPower":300,"minPower":30,"maxVoltage":13,"minVoltage":11,"current":21562.5,"currentA":21.5625,"minCurrentA":0,"maxCurrentA":25,"temp":50.8125,"vrTemp":45.375,"vrTempInt":48.875,"hashRateTimestamp":87515560,"hashRate":12471.3,"hashRate_1m":12559.78,"hashRate_10m":12530.2,"hashRate_1h":12548.77,"hashRate_1d":13015.41,"coreVoltage":1210,"defaultCoreVoltage":1210,"coreVoltageActual":1208,"fanspeed":100,"manualFanSpeed":100,"fanrpm":2730,"fanrpm2":2732,"fanspeed2":100,"fanCount":2,"lastpingrtt":39.71428571,"recentpingloss":0.00952381,"shutdown":false,"duplicateHWNonces":0,"stratum":{"poolMode":0,"activePoolMode":0,"poolBalance":50,"totalBestDiff":20922595573744,"usingFallback":false,"pools":[{"connected":true,"poolDifficulty":12173,"networkDifficulty":6.085720995e9,"poolDiffErr":false,"accepted":22864,"rejected":1,"pingRtt":39.71428571,"pingLoss":0.00952381,"bestDiff":1198416595}]},"poolDifficulty":12173,"networkDifficulty":6.085720995e9,"foundBlocks":0,"totalFoundBlocks":3417,"sharesAccepted":22864,"sharesRejected":1,"bestDiff":20922595573744,"bestSessionDiff":1198416595,"asicTemps":[0,0,0,0,0,0,0,0],"pidTargetTemp":55,"pidP":6,"pidI":0.1,"pidD":10,"fans":[{"label":"M2 (Use a Y-splitter cable for multiple ASIC fans.)","mode":0,"manualSpeed":100,"overheatTemp":75,"rpm":2730,"speedPerc":100,"pid":{"targetTemp":55,"p":6,"i":0.1,"d":10}},{"label":"M1","mode":0,"manualSpeed":100,"overheatTemp":75,"rpm":2732,"speedPerc":100,"pid":{"targetTemp":65,"p":6,"i":0.1,"d":10}}],"hostname":"Axe1","ssid":"HomeWiFi","stratumURL":"xec.heliospool.com","stratumPort":3339,"stratumUser":"ecash:qz3h3f8er6dy7tfrzh5cxptueu2m6rm9u5cdj6rj7y.Axe1","stratumEnonceSubscribe":false,"stratumTLS":false,"fallbackStratumURL":"xec.heliospool.com","fallbackStratumPort":3339,"fallbackStratumUser":"ecash:qz3h3f8er6dy7tfrzh5cxptueu2m6rm9u5cdj6rj7y.Axe1","fallbackStratumEnonceSubscribe":false,"fallbackStratumTLS":false,"stratumProtocol":0,"fallbackStratumProtocol":0,"sv2AuthorityPubkey":"","fallbackSv2AuthorityPubkey":"","sv2ChannelType":0,"fallbackSv2ChannelType":0,"voltage":12000,"frequency":850,"defaultFrequency":700,"jobInterval":500,"stratumDifficulty":1000,"overheat_temp":75,"flipscreen":0,"invertscreen":0,"autoscreenoff":0,"invertfanpolarity":0,"autofanspeed":0,"stratum_keep":1,"vrFrequency":25011,"defaultVrFrequency":25011,"otp":false,"ASICModel":"BM1370","uptimeSeconds":87519,"lastResetReason":"SYSTEM.RESET_SOFTWARE","wifiStatus":"Connected!","freeHeap":7015064,"freeHeapInt":96948,"version":"v1.0.37.1","runningPartition":"ota_1","defaultTheme":"cosmic"}'''
+    r'''{"asicCount":8,"smallCoreCount":2040,"deviceModel":"NerdOCTAXE-γ","hostip":"192.168.1.23","macAddr":"02:00:00:00:00:01","wifiRSSI":-74,"power":259,"maxPower":300,"minPower":30,"maxVoltage":13,"minVoltage":11,"current":21562.5,"currentA":21.5625,"minCurrentA":0,"maxCurrentA":25,"temp":50.8125,"vrTemp":45.375,"vrTempInt":48.875,"hashRateTimestamp":87515560,"hashRate":12471.3,"hashRate_1m":12559.78,"hashRate_10m":12530.2,"hashRate_1h":12548.77,"hashRate_1d":13015.41,"coreVoltage":1210,"defaultCoreVoltage":1210,"coreVoltageActual":1208,"fanspeed":100,"manualFanSpeed":100,"fanrpm":2730,"fanrpm2":2732,"fanspeed2":100,"fanCount":2,"lastpingrtt":39.71428571,"recentpingloss":0.00952381,"shutdown":false,"duplicateHWNonces":0,"stratum":{"poolMode":0,"activePoolMode":0,"poolBalance":50,"totalBestDiff":20922595573744,"usingFallback":false,"pools":[{"connected":true,"poolDifficulty":12173,"networkDifficulty":6.085720995e9,"poolDiffErr":false,"accepted":22864,"rejected":1,"pingRtt":39.71428571,"pingLoss":0.00952381,"bestDiff":1198416595}]},"poolDifficulty":12173,"networkDifficulty":6.085720995e9,"foundBlocks":0,"totalFoundBlocks":3417,"sharesAccepted":22864,"sharesRejected":1,"bestDiff":20922595573744,"bestSessionDiff":1198416595,"asicTemps":[0,0,0,0,0,0,0,0],"pidTargetTemp":55,"pidP":6,"pidI":0.1,"pidD":10,"fans":[{"label":"M2 (Use a Y-splitter cable for multiple ASIC fans.)","mode":0,"manualSpeed":100,"overheatTemp":75,"rpm":2730,"speedPerc":100,"pid":{"targetTemp":55,"p":6,"i":0.1,"d":10}},{"label":"M1","mode":0,"manualSpeed":100,"overheatTemp":75,"rpm":2732,"speedPerc":100,"pid":{"targetTemp":65,"p":6,"i":0.1,"d":10}}],"hostname":"Axe1","ssid":"HomeWiFi","stratumURL":"xec.heliospool.com","stratumPort":3339,"stratumUser":"ecash:qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzsj7d7w4se.Axe1","stratumEnonceSubscribe":false,"stratumTLS":false,"fallbackStratumURL":"xec.heliospool.com","fallbackStratumPort":3339,"fallbackStratumUser":"ecash:qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzsj7d7w4se.Axe1","fallbackStratumEnonceSubscribe":false,"fallbackStratumTLS":false,"stratumProtocol":0,"fallbackStratumProtocol":0,"sv2AuthorityPubkey":"","fallbackSv2AuthorityPubkey":"","sv2ChannelType":0,"fallbackSv2ChannelType":0,"voltage":12000,"frequency":850,"defaultFrequency":700,"jobInterval":500,"stratumDifficulty":1000,"overheat_temp":75,"flipscreen":0,"invertscreen":0,"autoscreenoff":0,"invertfanpolarity":0,"autofanspeed":0,"stratum_keep":1,"vrFrequency":25011,"defaultVrFrequency":25011,"otp":false,"ASICModel":"BM1370","uptimeSeconds":87519,"lastResetReason":"SYSTEM.RESET_SOFTWARE","wifiStatus":"Connected!","freeHeap":7015064,"freeHeapInt":96948,"version":"v1.0.37.1","runningPartition":"ota_1","defaultTheme":"cosmic"}'''
 )
 
 
@@ -545,6 +545,8 @@ class CGMinerState:
     when_ts: int = 1795260000
     power_w: float = 3120.0
     power_limit_w: float = 3250.0
+    scaled_power_limit_w: Optional[float] = None  # v1.18.1.2: Dynamic Power Scaling (TUNERSTATUS ScaledPowerLimit)
+    dps_text: Optional[str] = None  # v1.18.1.3: TUNERSTATUS DynamicPowerScaling as a string (real firmware)
     tuner_mode: str = "PowerTarget"
     commands_seen: list[str] = field(default_factory=list)
     chain_acn: list[int] = field(default_factory=list)  # v1.10: stock chain chip counts (empty = not reported)
@@ -695,6 +697,8 @@ class MockCGMiner:
                                     "ApproximateMinerPowerConsumption": state.power_w,
                                     "PowerLimit": state.power_limit_w,
                                     "TunerMode": state.tuner_mode,
+                                    **({"DynamicPowerScaling": {"ScaledPowerLimit": state.scaled_power_limit_w}} if state.scaled_power_limit_w else {}),
+                                    **({"DynamicPowerScaling": state.dps_text} if state.dps_text is not None else {}),
                                     "TunerChainStatus": [
                                         {"Chain": idx, "Status": state.tuner_chain_statuses[idx] if idx < len(state.tuner_chain_statuses) else ("Tuning" if idx == 2 else "Stable")}
                                         for idx in range(3)
@@ -883,7 +887,17 @@ class BraiinsMockState:
     miner_status: str = "MINER_STATUS_NORMAL"
     log_text: str = ""
     actions: list[str] = field(default_factory=list)
+    grpc_reboot: bool = True  # v1.18.1.2: False = old firmware without ActionsService/Reboot (REST fallback)
     calls: list[dict[str, Any]] = field(default_factory=list)
+    # v1.18.1.3: what Braiins says about the power target (DPS, cooling temps, hottest sensor, live target)
+    current_target_w: Optional[int] = None  # live target when DPS has lowered it (None = power_target_w)
+    dps_enabled: Optional[bool] = None
+    dps_mode: int = 1  # 1 NORMAL, 2 BOOST
+    dps_min_w: int = 0
+    cool_target_c: Optional[float] = None
+    cool_hot_c: Optional[float] = None
+    cool_dangerous_c: Optional[float] = None
+    highest_c: Optional[float] = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -973,7 +987,8 @@ class MockBraiinsGrpc:
                                     grpc_msg = "unauthorized"
                                 elif path == "/braiins.bos.v1.PerformanceService/GetTunerState":
                                     if state_ref.tuner_mode == 1:
-                                        pt = b.encode_field_varint(1, 0) + b.encode_field_bytes(2, b.encode_field_varint(1, state_ref.power_target_w))
+                                        _cur = state_ref.current_target_w if state_ref.current_target_w is not None else state_ref.power_target_w
+                                        pt = b.encode_field_bytes(1, b.encode_field_bytes(2, b.encode_field_varint(1, state_ref.power_target_w))) + b.encode_field_bytes(2, b.encode_field_varint(1, _cur))
                                         resp_msg = b.encode_field_varint(1, state_ref.tuner_state) + b.encode_field_bytes(2, pt)
                                     else:
                                         resp_msg = b.encode_field_varint(1, state_ref.tuner_state) + b.encode_field_bytes(3, b"")
@@ -991,15 +1006,36 @@ class MockBraiinsGrpc:
                                         + b.encode_field_bytes(3, b.encode_field_varint(1, state_ref.power_target_w))
                                     )
                                     resp_msg = b.encode_field_bytes(3, tcfg)
+                                    if state_ref.dps_enabled is not None:
+                                        dcfg = (b.encode_field_varint(1, 1 if state_ref.dps_enabled else 0)
+                                                + b.encode_field_bytes(4, b.encode_field_varint(1, state_ref.dps_min_w))
+                                                + b.encode_field_varint(8, state_ref.dps_mode))
+                                        resp_msg += b.encode_field_bytes(4, dcfg)
+                                    if state_ref.cool_hot_c is not None:
+                                        def _t(n, v):
+                                            return b.encode_field_bytes(n, b"\x09" + struct.pack("<d", float(v))) if v is not None else b""
+                                        auto = _t(1, state_ref.cool_target_c) + _t(2, state_ref.cool_hot_c) + _t(3, state_ref.cool_dangerous_c)
+                                        resp_msg += b.encode_field_bytes(2, b.encode_field_bytes(2, auto))
+                                elif path == "/braiins.bos.v1.CoolingService/GetCoolingState":
+                                    if state_ref.highest_c is None:
+                                        grpc_status = 12
+                                        grpc_msg = "unimplemented"
+                                    else:
+                                        sens = b.encode_field_varint(2, 1) + b.encode_field_bytes(3, b"\x09" + struct.pack("<d", float(state_ref.highest_c)))
+                                        resp_msg = b.encode_field_bytes(2, sens)
                                 elif path == "/braiins.bos.v1.PerformanceService/SetPowerTarget":
                                     pf = b.parse_proto_fields(req_msg)
                                     pw = b._decode_power_msg(b._first_bytes(pf, 2))
+                                    state_ref.calls[-1]["save_action"] = b._first_varint(pf, 1, 0)
                                     if pw is None or pw < state_ref.min_w or pw > state_ref.max_w:
                                         grpc_status = 3
                                         grpc_msg = "power target out of range"
                                     else:
                                         state_ref.power_target_w = int(pw)
                                         resp_msg = b.encode_field_bytes(1, b.encode_field_varint(1, state_ref.power_target_w))
+                                elif path == "/braiins.bos.v1.ActionsService/Reboot" and getattr(state_ref, "grpc_reboot", True):
+                                    state_ref.actions.append("reboot-grpc")
+                                    resp_msg = b""
                                 elif path == "/braiins.bos.v1.MinerService/GetErrors":
                                     chunks_e = []
                                     for e in (state_ref.errors or []):

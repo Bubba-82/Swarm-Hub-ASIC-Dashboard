@@ -1,4 +1,4 @@
-"""Miner Hearth v1.12 dashboard UI (themes, °F, layout, coins, pools, comparison, new settings)."""
+"""Swarm Hub v1.12 dashboard UI (themes, °F, layout, coins, pools, comparison, new settings)."""
 
 from __future__ import annotations
 
@@ -136,7 +136,7 @@ NK19_SETTINGS_HTML = r"""
 """
 
 NK19_JS = r"""
-/* ================= Miner Hearth v1.9 ================= */
+/* ================= Swarm Hub v1.9 ================= */
 const NK19 = {unit: "C", sort: {key: "name", asc: true}, quiet: [], layoutDrag: null, lastLayoutKey: ""};
 const NK19_WEBHOOK_LABELS = {block_confirmed: "Block Confirmed (on the blockchain)", block_possible: "Block Found", offline: "Machine offline", hashrate_drop: "Hashrate drop",
   fallback_pool: "Fallback pool", no_shares: "No shares", pool_rejects: "Pool rejecting shares", chip_wear: "Chip wear", restart: "Maintenance restart", recovered: "Back online"};
@@ -239,7 +239,7 @@ function nkCardExtras(d) {
   const ex = (nk.devices || {})[d.name]; if (!ex) return "";
   const badges = [];
   const ci = ex.coin || {};
-  if (isFieldVisible("coin_odds") || isFieldVisible("block_odds")) {
+  if (isFieldVisible("card_block_odds")) {
     badges.push(ci.coin && ci.coin !== "unknown"
       ? `<span class="nk-badge coin" title="${esc(ci.reason || "")}">${esc(ci.coin)}${ci.confidence === "manual" ? " (manual)" : (ci.confidence === "medium" ? " ?" : "")}</span>`
       : `<span class="nk-badge unknown" title="${esc(ci.reason || "")}">coin: unknown</span>`);
@@ -271,19 +271,19 @@ function nkCardTiles(d) {
   const cur = (nk.settings && nk.settings.power && nk.settings.power.currency) || "USD";
   const e = ex.econ || {}; const t = [];
   const alt = e.coin && e.coin !== "BTC" && e.coin !== "unknown";
-  if (isFieldVisible("profit")) {
-    t.push(`<div data-nkf="profit" class="metric"><label>Power cost</label><div class="val">${nkMoney(e.cost_per_day, cur)}<small>/day</small></div><div class="chips">${nkNum(e.kwh_per_day, 2)} kWh/day</div></div>`);
-    t.push(`<div data-nkf="profit" class="metric"><label>Est. earned</label>${alt ? `<div class="val" style="font-size:.9rem">—</div><div class="chips">estimates are BTC-only (mining ${esc(e.coin)})</div>` : `<div class="val">${nkNum(e.est_sats_per_day, 0)}<small> sats/day</small></div><div class="chips">${e.est_revenue_per_day != null ? nkMoney(e.est_revenue_per_day, cur) + "/day · " : ""}estimate</div>`}</div>`);
+  if (isFieldVisible("card_profit")) {
+    t.push(`<div data-nkf="card_profit" class="metric"><label>Power cost</label><div class="val">${nkMoney(e.cost_per_day, cur)}<small>/day</small></div><div class="chips">${nkNum(e.kwh_per_day, 2)} kWh/day</div></div>`);
+    t.push(`<div data-nkf="card_profit" class="metric"><label>Est. earned</label>${alt ? `<div class="val" style="font-size:.9rem">—</div><div class="chips">estimates are BTC-only (mining ${esc(e.coin)})</div>` : `<div class="val">${nkNum(e.est_sats_per_day, 0)}<small> sats/day</small></div><div class="chips">${e.est_revenue_per_day != null ? nkMoney(e.est_revenue_per_day, cur) + "/day · " : ""}estimate</div>`}</div>`);
   }
-  if (isFieldVisible("block_odds")) {
-    t.push(`<div data-nkf="block_odds" class="metric"><label>Block odds${e.coin && e.coin !== "unknown" ? " (" + esc(e.coin) + ")" : ""}</label><div class="val" style="font-size:.95rem">${nkPct(e.chance_day)} /day</div><div class="chips">${nkPct(e.chance_month)} /mo · ${nkPct(e.chance_year)} /yr</div></div>`);
-    t.push(`<div data-nkf="block_odds" class="metric"><label>Expected time to block</label><div class="val" style="font-size:.95rem">${nkDur(e.expected_days_to_block)}</div><div class="chips">${e.coin === "unknown" ? "coin unknown: assumes BTC" : "at current difficulty"}</div></div>`);
+  if (isFieldVisible("card_block_odds")) {
+    t.push(`<div data-nkf="card_block_odds" class="metric"><label>Block odds${e.coin && e.coin !== "unknown" ? " (" + esc(e.coin) + ")" : ""}</label><div class="val" style="font-size:.95rem">${nkPct(e.chance_day)} /day</div><div class="chips">${nkPct(e.chance_month)} /mo · ${nkPct(e.chance_year)} /yr</div></div>`);
+    t.push(`<div data-nkf="card_block_odds" class="metric"><label>Expected time to block</label><div class="val" style="font-size:.95rem">${nkDur(e.expected_days_to_block)}</div><div class="chips">${e.coin === "unknown" ? "coin unknown: assumes BTC" : "at current difficulty"}</div></div>`);
   }
   if (isFieldVisible("session_best") && d.type === "antminer") {
     const sb = ex.session_best || {};
-    const src = sb.source === "pool_switch" ? "since pool switch" : (sb.pool_source === "active_pool" ? "from active pool API" : (sb.source === "api" ? "from miner API (since mining restart)" : (sb.source === "derived" ? "derived from shares since restart" : "waiting for data")));
-    t.push(`<div data-nkf="session_best" class="metric"><label>Best share (session / all-time)</label><div class="val" style="font-size:.95rem">${esc(fmtDiff(sb.session_best))} <small>/ ${esc(fmtDiff(sb.all_time_best))}</small></div>
-      <div class="chips" title="All-time = highest seen by Miner Hearth since ${esc(nkWhen(sb.tracking_since))}">Session since ${esc(sb.session_start_ts ? nkWhen(sb.session_start_ts) : "—")} · ${esc(src)}</div></div>`);
+    const src = sb.session_from === "pool_switch" || sb.source === "pool_switch" ? "since the pool switch" : (sb.session_best != null || sb.source ? "since boot" : "waiting for data");
+    t.push(`<div data-nkf="session_best" class="metric"><label>Best share (session / all-time)</label><div class="val mh-best" style="font-size:.95rem">${esc(fmtDiff(sb.session_best))} <small>/ ${esc(fmtDiff(sb.all_time_best))}</small></div>
+      <div class="chips" title="Session = since the later of the miner's last boot and its last pool switch. All-time = highest seen by Swarm Hub since ${esc(nkWhen(sb.tracking_since))}">Session since ${esc(sb.session_start_ts ? nkWhen(sb.session_start_ts) : "—")} · ${esc(src)}</div></div>`);
   }
   if (isFieldVisible("pool_health")) {
     const p = ex.pool_health;

@@ -1,4 +1,4 @@
-"""Miner Hearth v1.17.1 dashboard additions: the firelit stone-wall background (Settings > Appearance >
+"""Swarm Hub v1.17.1 dashboard additions: the firelit stone-wall background (Settings > Appearance >
 "Dashboard background", on by default) and a footer label with the running version.
 
 The background itself is a stylesheet with the JPEG embedded as a data: URI, so it can be delivered as a live-update
@@ -19,7 +19,7 @@ def background_css(jpeg: bytes) -> str:
     uri = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
     dark = "body:not(.mh-bg-off):not(.theme-contrast):not(.theme-light)"
     light = "body.theme-light:not(.mh-bg-off)"
-    return f"""/* Miner Hearth v1.17.1: dashboard background (Settings > Appearance > Dashboard background) */
+    return f"""/* Swarm Hub v1.17.1: dashboard background (Settings > Appearance > Dashboard background) */
 body {{ --mh-bg-image: url("{uri}"); }}
 {dark} {{
   background: linear-gradient(rgba(10, 8, 6, .45), rgba(10, 8, 6, .62)), var(--mh-bg-image) center / cover no-repeat fixed;
@@ -48,7 +48,7 @@ NK1171_SETTING_HTML = r"""
         <div class="mini-note">The firelit stone wall behind the dashboard (v1.17.1). Turn it off for a plain background; the high-contrast theme never uses it.</div>"""
 
 NK1171_FOOTER_HTML = r"""
-<footer class="mh-footer" id="mhFooter">Miner Hearth <span id="mhFooterVersion">v__APP_VERSION__</span></footer>
+<footer class="mh-footer" id="mhFooter">Swarm Hub <span id="mhFooterVersion">v__APP_VERSION__</span></footer>
 """
 
 NK1171_CSS = r"""
@@ -60,7 +60,7 @@ NK1171_HEAD = r"""<link rel="stylesheet" href="/mh/background.css" id="mhBgCss">
 """
 
 NK1171_JS = r"""
-/* ================= Miner Hearth v1.17.1: dashboard background + version footer ================= */
+/* ================= Swarm Hub v1.17.1: dashboard background + version footer ================= */
 function nk1171ApplyBg(ui) {
   const on = !(ui && ui.background === false);
   document.body.classList.toggle("mh-bg-off", !on);

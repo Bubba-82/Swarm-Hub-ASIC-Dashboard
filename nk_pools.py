@@ -1,4 +1,4 @@
-"""Miner Hearth v1.16.2: saved pools library (stdlib only).
+"""Swarm Hub v1.16.2: saved pools library (stdlib only).
 
 A list of stratum pools kept in userdata/saved_pools.json, so it survives updates and restarts and never ships
 with the program (the library starts empty). Each entry: name, stratum URL (tcp or ssl) + port, user (usually

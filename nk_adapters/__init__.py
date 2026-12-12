@@ -1,4 +1,4 @@
-"""Miner Hearth v1.14 pluggable miner adapter registry (Tier 1 + Tier 2 + Generic)."""
+"""Swarm Hub v1.14 pluggable miner adapter registry (Tier 1 + Tier 2 + Generic)."""
 
 from __future__ import annotations
 

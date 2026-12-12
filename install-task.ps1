@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Install a Windows Scheduled Task that starts Miner Hearth (source version) at boot,
+  Install a Windows Scheduled Task that starts Swarm Hub (source version) at boot,
   whether or not you are logged in.
 
 .NOTES
   v1.8: the task name stays "MinerAutotune" so an existing task keeps working.
-  If you use MinerHearth.exe (the app window), you do NOT need this
+  If you use SwarmHub.exe (the app window), you do NOT need this
   task. Double-click enable-autostart.bat instead; it starts the app window
   when you sign in. This scheduled task is for the headless source version
   (autotune.py + browser dashboard) that runs even when nobody is logged in.
@@ -77,7 +77,7 @@ Write-Host "This task starts at boot and runs whether or not you are logged in."
 Write-Host "Enter the Windows password for $env:USERDOMAIN\$env:USERNAME"
 Write-Host ""
 
-$cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message "Enter your Windows password so Miner Hearth can start at boot even if you are not logged in."
+$cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message "Enter your Windows password so Swarm Hub can start at boot even if you are not logged in."
 if (-not $cred) { throw "Cancelled — no credentials provided." }
 
 $action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $ScriptDir

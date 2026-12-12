@@ -2,7 +2,7 @@
 
 Implements the documented Braiins OS+ Public API (`braiins.bos.v1` on TCP 50051
 and `/api/v1/...` REST on HTTP 80) without external `grpcio` or `protobuf`
-packages so `MinerHearth.exe` and `run.bat` remain dependency-free.
+packages so `SwarmHub.exe` and `run.bat` remain dependency-free.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import http.client
 import json
 import socket
 import struct
+import sys
 import urllib.error
 import urllib.request
 from typing import Any, Optional
@@ -1106,6 +1107,166 @@ def set_power_target(
         raise RuntimeError(f"Braiins SetPowerTarget failed (gRPC: {grpc_err}; REST: {rest_exc})") from rest_exc
 
 
+def _f64(fields: dict[int, list[tuple[int, Any]]], num: int) -> Optional[float]:
+    for wire, val in fields.get(num, []):
+        if wire in (1, 5) and len(val) == (8 if wire == 1 else 4):
+            b = bytes(val) if sys.byteorder == "little" else bytes(val)[::-1]
+            return float(memoryview(b).cast("d" if wire == 1 else "f")[0])
+    return None
+
+
+def _temp_msg(raw: Optional[bytes]) -> Optional[float]:
+    if not raw:
+        return None
+    v = _f64(parse_proto_fields(raw), 1)
+    return round(v, 1) if v is not None else None
+
+
+def _decode_tuner_state_full(raw: bytes) -> dict[str, Any]:
+    """GetTunerStateResponse: overall state, current power target and the loaded profile (target, created)."""
+    f = parse_proto_fields(raw)
+    out: dict[str, Any] = {"tuner_state": _TUNER_STATE_NAMES.get(_first_varint(f, 1, 0), "UNSPECIFIED"),
+                           "current_target_w": None, "profile_target_w": None, "profile_created_ts": None}
+    pt_raw = _first_bytes(f, 2)
+    if pt_raw is not None:
+        pf = parse_proto_fields(pt_raw)
+        out["current_target_w"] = _decode_power_msg(_first_bytes(pf, 2))
+        prof = _first_bytes(pf, 1)
+        if prof:
+            prf = parse_proto_fields(prof)
+            out["profile_target_w"] = _decode_power_msg(_first_bytes(prf, 2))
+            ts = _first_bytes(prf, 1)
+            if ts:
+                sec = _first_varint(parse_proto_fields(ts), 1, 0)
+                out["profile_created_ts"] = sec or None
+    return out
+
+
+def _decode_power_config(raw: bytes) -> dict[str, Any]:
+    """GetMinerConfigurationResponse: saved tuner target, DPS settings and the cooling temperatures."""
+    f = parse_proto_fields(raw)
+    out: dict[str, Any] = {"config_target_w": None, "tuner_enabled": None, "dps": None, "cooling": None}
+    t = _first_bytes(f, 3)
+    if t:
+        tf = parse_proto_fields(t)
+        out["tuner_enabled"] = bool(_first_varint(tf, 1, 0)) if 1 in tf else None
+        out["config_target_w"] = _decode_power_msg(_first_bytes(tf, 3))
+    d = _first_bytes(f, 4)
+    if d is not None:
+        df = parse_proto_fields(d)
+        sd = _first_bytes(df, 7)
+        out["dps"] = {"enabled": bool(_first_varint(df, 1, 0)) if 1 in df else None,
+                      "power_step_w": _decode_power_msg(_first_bytes(df, 2)),
+                      "min_power_w": _decode_power_msg(_first_bytes(df, 4)),
+                      "shutdown_enabled": bool(_first_varint(df, 6, 0)) if 6 in df else None,
+                      "shutdown_hours": _first_varint(parse_proto_fields(sd), 1, 0) if sd else None,
+                      "mode": {1: "NORMAL", 2: "BOOST"}.get(_first_varint(df, 8, 0), "") if 8 in df else ""}
+    c = _first_bytes(f, 2)
+    if c:
+        cf = parse_proto_fields(c)
+        # oneof mode: field -> (mode, target field, hot field, dangerous field)
+        for num, (mode, tgt, hot, dng) in {2: ("auto", 1, 2, 3), 3: ("manual", 4, 2, 3), 5: ("immersion", 3, 1, 2), 6: ("hydro", 3, 1, 2)}.items():
+            m = _first_bytes(cf, num)
+            if m is not None:
+                mf = parse_proto_fields(m)
+                out["cooling"] = {"mode": mode, "target_c": _temp_msg(_first_bytes(mf, tgt)), "hot_c": _temp_msg(_first_bytes(mf, hot)),
+                                  "dangerous_c": _temp_msg(_first_bytes(mf, dng))}
+                break
+    return out
+
+
+def _decode_cooling_state(raw: bytes) -> dict[str, Any]:
+    f = parse_proto_fields(raw)
+    hs = _first_bytes(f, 2)
+    if not hs:
+        return {"highest_c": None, "highest_location": ""}
+    hf = parse_proto_fields(hs)
+    return {"highest_c": _temp_msg(_first_bytes(hf, 3)), "highest_location": {1: "chip", 2: "board"}.get(_first_varint(hf, 2, 0), "")}
+
+
+def get_power_status(host: str, username: str = "root", password: str = "", grpc_port: int = 50051, timeout: float = 5.0) -> dict[str, Any]:
+    """v1.18.1.3: everything Braiins OS+ says about why the power target is where it is (read-only, gRPC Public API):
+    tuner state and current target, the loaded profile, the saved target, DPS settings, cooling temperatures,
+    the hottest sensor Braiins regulates on, and the allowed power range."""
+    out: dict[str, Any] = {"ok": False}
+    with _H2GrpcSession(host, grpc_port, timeout=timeout) as sess:
+        token = _grpc_login(sess, username, password)
+        raw, _ = sess.unary("/braiins.bos.v1.PerformanceService/GetTunerState", b"", token=token)
+        out.update(_decode_tuner_state_full(raw))
+        for path, dec in (("/braiins.bos.v1.ConfigurationService/GetMinerConfiguration", _decode_power_config),
+                          ("/braiins.bos.v1.CoolingService/GetCoolingState", _decode_cooling_state),
+                          ("/braiins.bos.v1.ConfigurationService/GetConstraints", _decode_constraints_resp)):
+            try:
+                r2, _ = sess.unary(path, b"", token=token)
+                out.update(dec(r2) if r2 is not None else {})
+            except (GrpcError, ValueError):
+                continue
+    out["ok"] = True
+    return out
+
+
+_TUNING_WORDS = ("tuning", "testing", "preheat", "profil")
+
+
+def chains_tuning(chain_statuses: Any) -> bool:
+    """True when a CGMiner TUNERSTATUS chain says Braiins is still tuning/testing a profile."""
+    for c in chain_statuses or []:
+        st = str((c or {}).get("status") or "").lower()
+        if any(w in st for w in _TUNING_WORDS):
+            return True
+    return False
+
+
+def explain_power_limit(requested_w: Optional[float], reported_w: Optional[float], status: Optional[dict] = None,
+                        dps_text: str = "", chain_statuses: Any = None, dps_scaled: bool = False,
+                        our_target_c: Optional[float] = None) -> dict[str, Any]:
+    """v1.18.1.3: turn what Braiins reports into one plain-words reason (and a short kind) for a card.
+
+    kind: tuning | dps | max_limit | saved_lower | cooling | unknown | none
+    Read-only: never changes anything on the miner."""
+    st = status or {}
+    req = float(requested_w) if requested_w else None
+    rep = float(reported_w) if reported_w else None
+    tuner = str(st.get("tuner_state") or "").upper()
+    dps = st.get("dps") or {}
+    cool = st.get("cooling") or {}
+    hi = st.get("highest_c")
+    hot = cool.get("hot_c")
+    tgt_c = cool.get("target_c")
+    cur = st.get("current_target_w")
+    saved = st.get("config_target_w")
+    mx = st.get("max_w")
+    def w(v):
+        return f"{float(v):,.0f} W"
+    if req and mx and req > float(mx) + 1:
+        return {"kind": "max_limit", "text": f"Braiins allows at most {w(mx)} on this miner (model/PSU limit), so {w(req)} can't be reached."}
+    if tuner in ("TUNING", "PREHEAT") or chains_tuning(chain_statuses):
+        what = "warming up (preheat)" if tuner == "PREHEAT" else "still tuning (profiling) the new power target"
+        return {"kind": "tuning", "text": f"Braiins is {what}. Power climbs once the tuner settles; this can take several minutes after a big change."}
+    if saved and req and float(saved) < req - 25:
+        return {"kind": "saved_lower", "text": f"Braiins' saved power target is {w(saved)}, lower than the {w(req)} we asked for (it may have been changed on the miner)."}
+    dps_on = dps_scaled or bool(dps.get("enabled")) or (dps_text and str(dps_text).strip().lower() not in ("", "disabled", "off", "false", "0"))
+    lowered = (cur and req and float(cur) < req - 25) or (rep and req and rep < req - 25)
+    held = cur if (cur and req and float(cur) < req - 25) else (rep or cur)
+    if dps_on and lowered:
+        temps = ""
+        if hi is not None and hot is not None:
+            temps = f" Its hottest sensor reads {hi:.0f} °C (Braiins Hot = {hot:.0f} °C" + (f", target {tgt_c:.0f} °C" if tgt_c is not None else "") + ")."
+        mode = (dps.get("mode") or "").upper()
+        back = ("In BOOST mode it raises power again once about 5 °C below Hot." if mode == "BOOST"
+                else "It raises power again slowly, only once the miner is stable and below Braiins' target temperature.")
+        diff = ""
+        if tgt_c is not None and our_target_c is not None and float(tgt_c) < float(our_target_c) - 0.5 and mode != "BOOST":
+            diff = (f" Braiins' target temperature ({tgt_c:.0f} °C) is below Swarm Hub's chip target ({float(our_target_c):.0f} °C),"
+                    " so Braiins keeps power down at temperatures the dashboard still calls fine.")
+        return {"kind": "dps", "text": f"Braiins Dynamic Power Scaling has lowered the power to {w(held)}.{temps} {back}{diff}".strip()}
+    if lowered and hi is not None and hot is not None and hi >= hot - 2:
+        return {"kind": "cooling", "text": f"Braiins is holding power down for cooling: hottest sensor {hi:.0f} °C is at its Hot limit ({hot:.0f} °C)."}
+    if lowered:
+        return {"kind": "unknown", "text": f"Braiins reports {w(held)} against the {w(req)} requested; it gave no reason (not tuning, DPS not reporting)."}
+    return {"kind": "none", "text": ""}
+
+
 def restart_miner(
     host: str,
     username: str = "root",
@@ -1138,6 +1299,38 @@ def restart_miner(
         raise RuntimeError(f"REST restart HTTP {code}: {data}")
     except Exception as rest_exc:
         raise RuntimeError(f"Braiins restart failed (gRPC: {grpc_err}; REST: {rest_exc})") from rest_exc
+
+
+def reboot_miner(
+    host: str,
+    username: str = "root",
+    password: str = "",
+    grpc_port: int = 50051,
+    http_port: int = 80,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """v1.18.1.2: reboot the whole miner (control board) via ActionsService/Reboot (Braiins OS+ public API,
+    gRPC port 50051), REST fallback PUT /api/v1/actions/reboot. Uses the login saved on the card."""
+    grpc_err: Optional[str] = None
+    try:
+        with _H2GrpcSession(host, grpc_port, timeout=timeout) as sess:
+            token = _grpc_login(sess, username, password)
+            sess.unary("/braiins.bos.v1.ActionsService/Reboot", b"", token=token)
+            return {"ok": True, "transport": "grpc"}
+    except GrpcError as exc:
+        grpc_err = f"gRPC status {exc.status}: {exc.message}"
+        if not exc.transport_error and exc.status != 12:
+            raise RuntimeError(grpc_err) from exc
+    except Exception as exc:
+        grpc_err = str(exc)
+    try:
+        token = _rest_login(host, http_port, username, password, timeout)
+        code, data = _rest_request(host, http_port, "PUT", "/api/v1/actions/reboot", {}, token=token, timeout=timeout)
+        if code in (200, 202, 204):
+            return {"ok": True, "transport": "rest"}
+        raise RuntimeError(f"REST reboot HTTP {code}: {data}")
+    except Exception as rest_exc:
+        raise RuntimeError(f"Braiins reboot failed (gRPC: {grpc_err}; REST: {rest_exc})") from rest_exc
 
 
 # ---------------------------------------------------------------------------

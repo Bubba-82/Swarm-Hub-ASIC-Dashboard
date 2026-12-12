@@ -23,7 +23,7 @@ if errorlevel 1 (
 if not exist "logs" mkdir "logs"
 
 echo.
-echo Starting Miner Hearth (source version, browser dashboard).
+echo Starting Swarm Hub (source version, browser dashboard).
 echo When you see "Dashboard listening", open this in your browser:
 echo    http://localhost:8080
 echo Leave this window open. Press Ctrl+C to stop.
