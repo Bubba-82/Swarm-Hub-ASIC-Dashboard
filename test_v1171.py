@@ -111,7 +111,7 @@ class VersionTests(unittest.TestCase):
             autotune.SHIPPED_VERSION = old
 
 
-# v1.19.0 repo cleanup: the v1.17.1 update-package builder and its tests were removed (superseded by tools/build_v1190_update.py).
+# v1.19.0 repo cleanup: the v1.17.1 update-package builder and its tests were removed (superseded by tools/build_v1191_update.py).
 
 
 class RestartFlagTests(unittest.TestCase):
