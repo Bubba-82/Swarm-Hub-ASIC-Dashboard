@@ -73,7 +73,7 @@ PANEL_DOM_IDS = [p["dom"] for p in PANELS]
 PANEL_LABELS = {p["key"]: p["label"] for p in PANELS}
 # Top-level elements that are deliberately not customizable: alerts must stay visible, the rest are the page frame or
 # panels that open on demand (settings, scan) and dialogs.
-FIXED_DOM_IDS = ["nkBanners", "settingsPanel", "scanPanel", "error", "nkLayEditor", "nk110Modal", "nkCompatModal", "nk11819Modal", "nkCtxMenu", "mhFooter", "shSupportFoot"]
+FIXED_DOM_IDS = ["nkBanners", "settingsPanel", "scanPanel", "error", "nkLayEditor", "nk110Modal", "nkCompatModal", "nk11819Modal", "nkRkbModal", "nkCtxMenu", "mhFooter", "shSupportFoot"]
 
 
 def default_panel() -> dict[str, Any]:

@@ -104,6 +104,14 @@ ENTRIES: list[dict[str, Any]] = [
              "means, confidence and source link. Safety banners first. A selector shows any board by device type. Bitmain guide entries are page references and links only; "
              "community values are labelled. Where sources disagree, both values are shown.",
      "aliases": ["board test points", "test points", "testpoints", "schematic", "multimeter values", "expected voltages"]},
+    {"id": "btn.repairkb", "kind": "button", "label": "Repair library", "anchor": "nkRkbModal", "where": "Troubleshoot drawer → Repair library, or Details → Board test points → Repair library, or AI helper → quick questions → Repair library",
+     "what": "v1.19.1: built-in repair & troubleshooting library for Antminer (S19 to S21, L7/L9, D7, KA3/KS), Whatsminer (M20S-M60), IceRiver KS, ElphaPex DG1, Avalon A10-A12 / Nano 3, "
+             "Innosilicon and Lucky Miner LV05-LV08 boards and their PSUs (APW, Gospower P21/P22x, FP102/FP103, Avalon PSU): architecture, fault-isolation workflows, symptoms, "
+             "fault codes (search by code) and links to Zeus Mining's full manuals. Antminer values stay link-only.",
+     "aliases": ["repair library", "repair guide", "fault codes", "error codes", "whatsminer error code", "zeus mining", "repair manual"]},
+    {"id": "chip.repairkb", "kind": "button", "label": "Repair library (quick question)", "anchor": "mhQuick", "where": "AI helper panel → quick questions",
+     "what": "v1.19.1: opens the built-in repair library (search a model, symptom or fault code).",
+     "aliases": ["repair library chip"]},
     {"id": "chip.troubleshoot", "kind": "button", "label": "Troubleshoot a machine (quick question)", "anchor": "mhQuick", "where": "AI helper panel → quick questions",
      "what": "v1.18.1.9: lists each machine's suggested troubleshooting guides from its live readings. Built by Swarm Hub; works with the AI off.",
      "aliases": ["troubleshoot a machine", "troubleshoot chip"]},
