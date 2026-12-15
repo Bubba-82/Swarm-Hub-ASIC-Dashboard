@@ -408,8 +408,8 @@ class UiAndSettingsTests(unittest.TestCase):
 
     def test_version(self):
         import autotune
-        self.assertEqual(autotune.PROGRAM_VERSION, "1.19.0")
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual(autotune.PROGRAM_VERSION, "1.19.1")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ def has_figure(txt: str) -> bool:
 
 def snap(devs, **kw):
     return dict({"devices": devs, "events": [], "settings_raw": {"alerts": {"no_shares": {"enabled": True, "minutes": 30}}}, "nodes": {"nodes": []},
-                 "fault_keys": {}, "version": "1.19.0"}, **kw)
+                 "fault_keys": {}, "version": "1.19.1"}, **kw)
 
 
 def dev(**kw):
