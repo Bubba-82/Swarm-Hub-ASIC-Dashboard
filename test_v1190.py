@@ -81,12 +81,12 @@ class RenameTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_files(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
-        for f in ("tools/build_v1190_update.py", "tools/build_linux.sh", "tools/build_macos.sh",
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
+        for f in ("tools/build_v1191_update.py", "tools/build_linux.sh", "tools/build_macos.sh",
                   ".github/workflows/release.yml", "RELEASE_NOTES.md", "packaging/SwarmHub.spec",
                   "packaging/SwarmHub-unix.spec", "docs/GITHUB_RELEASE.md"):
             self.assertTrue((ROOT / f).exists(), f)
-        upd = (ROOT / "tools/build_v1190_update.py").read_text(encoding="utf-8")
+        upd = (ROOT / "tools/build_v1191_update.py").read_text(encoding="utf-8")
         self.assertIn("nk_", upd)
         self.assertEqual(json.loads((ROOT / "config.json").read_text())["devices"], [])
         for f in ("01-dashboard.png", "02-troubleshoot-test-points.png", "03-edit-layout.png"):
@@ -242,7 +242,7 @@ class SchematicTests(unittest.TestCase):
         self.assertIn('"nk_schematics"', (ROOT / "packaging/SwarmHub.spec").read_text(encoding="utf-8"))
         import sys
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b
+        import build_v1191_update as b
         self.assertIn("nk_schematics.py", b.APP_FILES)
         self.assertIn("nk_testpoints.py", b.APP_FILES)
         self.assertIn("schematics/", (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8") + "schematics/")
@@ -257,7 +257,7 @@ class UpdatePackageBuildTests(unittest.TestCase):
         import zipfile
         import nk_update
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b
+        import build_v1191_update as b
         with tempfile.TemporaryDirectory() as t:
             out = Path(t) / "u.zip"
             self.assertEqual(b.main([str(out)]), 0)
@@ -267,4 +267,4 @@ class UpdatePackageBuildTests(unittest.TestCase):
             self.assertNotIn("app/nk_adapters/__init__.py", names)
             self.assertFalse([n for n in names if "tpdata_bitmain" in n or n.endswith(".pdf")])
             r = nk_update.inspect_package(out.read_bytes(), "1.18.0")
-            self.assertEqual((r["version"], r["min_app_version"]), ("1.19.0", "1.18.0"))
+            self.assertEqual((r["version"], r["min_app_version"]), ("1.19.1", "1.18.0"))
