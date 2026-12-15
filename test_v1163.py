@@ -161,7 +161,7 @@ class TailscaleFallbackTest(unittest.TestCase):
 
 class VersionTest(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.19.0")
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), "1.19.1")
         self.assertIn('"nk_proc"', (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8"))
 
 

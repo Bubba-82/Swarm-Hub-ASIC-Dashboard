@@ -77,7 +77,7 @@ class RenameTests(unittest.TestCase):
         self.assertIn("<title>Swarm Hub", dashboard.DASHBOARD_HTML)
         self.assertIn('"SwarmHub.exe"', (ROOT / "miner_dashboard.py").read_text(encoding="utf-8"))
         self.assertEqual(miner_dashboard.APP_NAME, "Swarm Hub")
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
 
     def test_installer_and_spec_names(self):
         nsi = (ROOT / "packaging" / "installer.nsi").read_text(encoding="utf-8")
@@ -95,7 +95,7 @@ class RenameTests(unittest.TestCase):
     def test_shipped_config_has_no_devices(self):
         cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["devices"], [])
-        self.assertIn("v1.19.0", cfg["_comment"])
+        self.assertIn("v1.19.1", cfg["_comment"])
 
 
 class MigrationTests(unittest.TestCase):

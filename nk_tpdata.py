@@ -3803,3 +3803,9 @@ DATA = {'schema_version': 2,
                     {'board': "NerdOCTAXE-γ 'Rev 3.1'",
                      'status': 'no design file is labelled Rev 3.1. Data uses Rev 3.0 and Rev 3.4 (same power parts). Check the parts on the board',
                      'app_device_types': ['nerdoctaxe']}]}
+
+
+# v1.19.1: S19-family temperature-sensor additions (kept in nk_s19temp_tp.py; hand-maintained, not produced by the generator above)
+import nk_s19temp_tp as _s19temp_tp  # noqa: E402
+
+_s19temp_tp.apply(DATA)

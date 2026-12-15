@@ -354,8 +354,8 @@ class ModelHint(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def test_version_bumped(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
-        self.assertIn("(1, 19, 0, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
+        self.assertIn("(1, 19, 1, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
         self.assertIn("## v1.18.1.7", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_config_still_ships_no_devices_and_step_interval_unchanged(self):

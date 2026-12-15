@@ -474,15 +474,15 @@ class AiHelperTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_version_spec_and_changelog(self):
-        self.assertEqual(autotune.APP_VERSION, "1.19.0")
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
-        self.assertIn("(1, 19, 0, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
+        self.assertEqual(autotune.APP_VERSION, "1.19.1")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
+        self.assertIn("(1, 19, 1, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
         self.assertIn("## v1.18.1.3", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         self.assertIn('"nk_ai_kb"', spec)
         self.assertIn('"test_v11813"', spec)
         cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-        self.assertIn("v1.19.0", cfg["_comment"])
+        self.assertIn("v1.19.1", cfg["_comment"])
 
 
 if __name__ == "__main__":

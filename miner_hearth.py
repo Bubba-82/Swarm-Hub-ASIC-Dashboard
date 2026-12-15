@@ -68,6 +68,7 @@ import nk_ops
 import nk_prices  # v1.18.1.8: coin prices (mined coins + top ten by price)
 import nk_sounds
 import nk_schematics
+import nk_repairkb
 import nk_wallet  # v1.19.0: wallet balance tracker (manual balances, no addresses)
 
 LOG = logging.getLogger("autotune.minerhearth")
@@ -3891,6 +3892,28 @@ class FeatureHub:
             except Exception:  # noqa: BLE001
                 pass
 
+    def _repairkb_route(self, qv: Callable[..., str]) -> tuple[int, bytes, str]:
+        """v1.19.0: the built-in repair library (read-only): ?family=ID, ?q=search words, ?code=CODE[&brand=], ?device=NAME, or the catalog."""
+        fam, q, code, name = qv("family"), qv("q"), qv("code"), qv("device")
+        if fam:
+            v = nk_repairkb.family_view(fam)
+            if not v:
+                return _json_resp({"ok": False, "error": "unknown family"}, 404)
+            return _json_resp({"ok": True, "family": v, "text": nk_repairkb.render_family(fam)})
+        if code:
+            hits = nk_repairkb.lookup_code(code[:40], qv("brand")[:40])
+            return _json_resp({"ok": True, "code": code[:40], "hits": hits, "text": nk_repairkb.render_codes(hits)})
+        if q:
+            return _json_resp({"ok": True, "q": q[:120], "results": nk_repairkb.search(q[:120]), "codes": nk_repairkb.lookup_code(q.strip()[:40])[:10], "articles": nk_repairkb.search_articles(q[:120], publisher=nk_repairkb.PUBLISHER), "revolve_articles": nk_repairkb.search_articles(q[:120], publisher="Revolve Labs")})
+        cat = nk_repairkb.catalog()
+        if name:
+            snap = self.ai_snapshot()
+            dev = next((d for d in snap.get("devices") or [] if str(d.get("name")) == name), None)
+            if dev is None:
+                return _json_resp({"ok": False, "error": "unknown machine"}, 404)
+            cat.update(device=name, device_families=nk_repairkb.families_for_device(dev))
+        return _json_resp(cat)
+
     def _testpoints_route(self, method: str, route: str, qv: Callable[..., str], remote: bool) -> Optional[tuple[int, bytes, str]]:
         """v1.18.1.9: board test-point tables and guided troubleshooting (read-only; steps and values come from the shipped data)."""
         if method not in {"GET", "HEAD"}:
@@ -5601,6 +5624,8 @@ class FeatureHub:
             return self._testpoints_route(method, route, qv, remote)
         if route == "/api/nk/wallet":
             return self._wallet_route(method, payload, remote)
+        if route == "/api/nk/repairkb" and method in {"GET", "HEAD"}:
+            return self._repairkb_route(qv)
         if (route == "/api/nk/schematics" or route.startswith("/api/nk/schematics/")) and method in {"GET", "HEAD"}:
             return nk_schematics.response(route, method)
         if route.startswith("/api/nk/ops/") or route == "/api/nk/repairs" or route.startswith("/api/nk/repairs/"):

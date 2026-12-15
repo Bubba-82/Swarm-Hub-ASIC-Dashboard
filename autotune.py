@@ -109,7 +109,7 @@ def _version_tuple(v: str) -> tuple:
 APP_NAME = "Swarm Hub"
 # The version of this program code. A live update replaces the code but not the VERSION file shipped with the
 # install, so the running version is the newer of the two; SHIPPED_VERSION is what the installed build says.
-PROGRAM_VERSION = "1.19.0"
+PROGRAM_VERSION = "1.19.1"
 SHIPPED_VERSION = _load_app_version()
 APP_VERSION = max(SHIPPED_VERSION, PROGRAM_VERSION, key=_version_tuple)
 

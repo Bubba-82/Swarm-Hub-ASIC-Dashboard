@@ -1,4 +1,4 @@
-# Publishing Swarm Hub v1.19.0 on GitHub
+# Publishing Swarm Hub v1.19.1 on GitHub
 
 Nothing here has been pushed. Run these yourself when you're ready.
 
@@ -16,10 +16,10 @@ GitHub redirects the old URL, but update your local remote anyway (step 2 below)
 cd $HOME\Documents\swarm-hub
 git remote set-url origin https://github.com/Bubba-82/Swarm-Hub-ASIC-Dashboard.git
 git add -A
-git commit -m v1.19.0
+git commit -m v1.19.1
 git push origin main
-git tag v1.19.0
-git push origin v1.19.0
+git tag v1.19.1
+git push origin v1.19.1
 ```
 (Replace the folder path with yours. If your branch is called `master`, use `git push origin master`.)
 

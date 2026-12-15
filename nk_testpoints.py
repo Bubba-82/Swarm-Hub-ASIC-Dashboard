@@ -863,6 +863,11 @@ def allowed_numbers(board_ids: Optional[Iterable[str]] = None, extra_text: str =
     ids = set(board_ids or [b["board_id"] for b in d["boards"]])
     vals: set[float] = set()
     parts: list[str] = [extra_text, " ".join(GENERAL_SAFETY)]
+    try:  # v1.19.1: the built-in repair library's community reference values are also published values
+        import nk_repairkb
+        parts.append(nk_repairkb.fact_text())
+    except Exception:  # pragma: no cover - the library is optional for the post-check
+        pass
     for b in d["boards"]:
         if b["board_id"] not in ids:
             continue

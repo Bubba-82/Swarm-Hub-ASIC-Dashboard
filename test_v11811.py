@@ -67,10 +67,10 @@ class VersionTests(unittest.TestCase):
     def test_four_number_versions_compare(self):
         for vt in (nk_update.version_tuple, autotune._version_tuple):
             self.assertGreater(vt("1.18.1.1"), vt("1.18.1"))
-            self.assertLess(vt("1.18.1.1"), vt("1.19.0"))
+            self.assertLess(vt("1.18.1.1"), vt("1.19.1"))
             self.assertEqual(vt("1.18.1"), vt("1.18.1.0"))
             self.assertGreater(vt("1.18.1.2"), vt("1.18.1.1"))
-        self.assertEqual(autotune.APP_VERSION, "1.19.0")
+        self.assertEqual(autotune.APP_VERSION, "1.19.1")
 
     def _pkg(self, version, min_app="", max_app=""):
         import io
@@ -91,9 +91,9 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(rep["version"], "1.18.1.1")
         with self.assertRaises(nk_update.UpdateError):
             nk_update.inspect_package(self._pkg("1.18.1.1", "1.18.1"), "1.18.0")
-        nk_update.inspect_package(self._pkg("1.19.0", "1.18.1.1"), "1.18.1.1")
+        nk_update.inspect_package(self._pkg("1.19.1", "1.18.1.1"), "1.18.1.1")
         with self.assertRaises(nk_update.UpdateError):
-            nk_update.inspect_package(self._pkg("1.19.0", "1.18.1.1"), "1.18.1")
+            nk_update.inspect_package(self._pkg("1.19.1", "1.18.1.1"), "1.18.1")
         with self.assertRaises(nk_update.UpdateError):
             nk_update.inspect_package(self._pkg("1.18.2", "1.18.0", "1.18.1"), "1.18.1.1")
 
@@ -124,15 +124,15 @@ class VersionTests(unittest.TestCase):
 
     def test_version_is_not_masked_as_an_ip_address(self):
         out = nk_faults.redact({"app_version": autotune.APP_VERSION, "msg": "seen at 198.51.100.23 by v" + autotune.APP_VERSION})
-        self.assertEqual(out["app_version"], "1.19.0")
+        self.assertEqual(out["app_version"], "1.19.1")
         self.assertIn("198.51.100.x", out["msg"])
-        self.assertIn("v1.19.0", out["msg"])
-        self.assertFalse(nk_compat._is_public_ipv4("1.19.0"))
+        self.assertIn("v1.19.1", out["msg"])
+        self.assertFalse(nk_compat._is_public_ipv4("1.19.1"))
 
     def test_update_builder_targets_the_1181_exe(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
-        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        import build_v1191_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.1", "1.18.0"))
         for f in ("nk_userstats.py", "nk_ui11811.py", "miner_hearth.py", "dashboard.py", "autotune.py", "nk_faults.py", "nk_compat.py"):
             self.assertIn(f, b.APP_FILES)
         for f in ("nk_update.py", "miner_dashboard.py"):
@@ -469,8 +469,8 @@ class UiTests(unittest.TestCase):
         spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         for mod in ('"nk_userstats"', '"nk_ui11811"', '"test_v11811"'):
             self.assertIn(mod, spec)
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
-        self.assertIn("(1, 19, 0, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
+        self.assertIn("(1, 19, 1, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
         self.assertIn("## v1.18.1.1", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 

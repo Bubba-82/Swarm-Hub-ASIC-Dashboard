@@ -649,12 +649,12 @@ class ReportAndContextTests(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
-        self.assertEqual(autotune.APP_VERSION, "1.19.0")
-        self.assertIn("(1, 19, 0, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
+        self.assertEqual(autotune.APP_VERSION, "1.19.1")
+        self.assertIn("(1, 19, 1, 0)", (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8"))
         cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["devices"], [])
-        self.assertIn("v1.19.0", cfg["_comment"])
+        self.assertIn("v1.19.1", cfg["_comment"])
 
     def test_step_interval_unchanged(self):
         self.assertIn("min_interval_sec: float = 60.0", (ROOT / "autotune.py").read_text())
@@ -673,8 +673,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('"test_v11816"', spec)
         import sys
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
-        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        import build_v1191_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.1", "1.18.0"))
         for f in ("nk_uimap.py", "nk_uimap_gen.py", "nk_aiextra.py", "nk_ui11816.py", "nk_ai.py", "nk_verdicts.py", "nk_ui.py", "miner_hearth.py", "dashboard.py", "autotune.py"):
             self.assertIn(f, b.APP_FILES)
         for f in ("nk_update.py", "miner_dashboard.py"):

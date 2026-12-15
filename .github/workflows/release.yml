@@ -39,7 +39,7 @@ jobs:
           Copy-Item SwarmHub.exe, VERSION, README.md, INSTALL.txt, LICENSE, config.json, enable-autostart.bat, disable-autostart.bat, packaging/miner_dashboard.ico stage/
           Copy-Item -Recurse hostpc stage/hostpc
           Compress-Archive -Path stage/* -DestinationPath "out/SwarmHub-v$v-windows-portable.zip"
-          python tools/build_v1190_update.py "out/SwarmHub-update-v$v-for-1.18.0.zip"
+          python tools/build_v1191_update.py "out/SwarmHub-update-v$v-for-1.18.0.zip"
           choco install nsis -y --no-progress
           & "C:\Program Files (x86)\NSIS\makensis.exe" "-DVERSION=$v" "-DSTAGE=$PWD\stage" "-DOUTFILE=$PWD\out\SwarmHub-Setup-v$v.exe" packaging/installer.nsi
       - uses: actions/upload-artifact@v4

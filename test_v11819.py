@@ -29,8 +29,8 @@ def page() -> str:
 class CollapseUiTests(unittest.TestCase):
     def test_version_is_1_18_1_9(self):
         import autotune
-        self.assertEqual(autotune.PROGRAM_VERSION, "1.19.0")
-        self.assertEqual((_ROOT / "VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual(autotune.PROGRAM_VERSION, "1.19.1")
+        self.assertEqual((_ROOT / "VERSION").read_text().strip(), "1.19.1")
 
     def test_chevron_button_is_accessible(self):
         js = nk_layout_ui.NKL_JS

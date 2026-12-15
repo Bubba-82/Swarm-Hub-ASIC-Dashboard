@@ -1,5 +1,5 @@
 ; Swarm Hub per-user Windows installer (NSIS 3, Unicode). Build on Linux or Windows:
-;   makensis -DVERSION=1.19.0 -DSTAGE=<folder with SwarmHub.exe etc> -DOUTFILE=SwarmHub-Setup-v1.19.0.exe packaging/installer.nsi
+;   makensis -DVERSION=1.19.1 -DSTAGE=<folder with SwarmHub.exe etc> -DOUTFILE=SwarmHub-Setup-v1.19.1.exe packaging/installer.nsi
 ; Installs to %LOCALAPPDATA%\Programs\Swarm Hub without admin rights. userdata\, logs\ and config.json
 ; are never overwritten on upgrade and are kept on uninstall unless the user ticks the delete option.
 ; v1.17.0 rename: the "Move from the old name" section (ticked by default when an old install exists) removes

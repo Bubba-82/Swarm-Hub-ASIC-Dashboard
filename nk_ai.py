@@ -1038,11 +1038,14 @@ class AIManager:
         if s["use_notes"]:
             snap["notes"] = self.notes.list()
         import nk_testpoints
-        tpa = nk_testpoints.answer_question(q, snap, self._tp_ai(s), str(snap.get("version") or ""))
+        import nk_repairkb
+        tpa = nk_repairkb.answer_question(q, [d for d in snap.get("devices") or [] if isinstance(d, dict)])  # v1.19.1: built-in repair library (fault codes, other brands' boards / PSUs)
+        if not tpa:
+            tpa = nk_testpoints.answer_question(q, snap, self._tp_ai(s), str(snap.get("version") or ""))
         if tpa:  # v1.18.1.9: test points / troubleshooting: the steps and values come from the shipped table; the AI only explains
             text = tpa["text"]
             if len(text) > 6500:  # keep room for the AI's plain-words explanation; the full list is in the Troubleshoot drawer
-                text = text[:6500].rsplit("\n", 1)[0] + "\n(Shortened here. The Troubleshoot button on the machine card, and Details → Board test points, have the full list.)"
+                text = text[:6500].rsplit("\n", 1)[0] + "\n(Shortened here. The Repair library, the Troubleshoot button on the machine card and Details → Board test points have the full list.)"
             expl, note = ("", "")
             if tpa.get("result"):
                 expl, note = self.explain_code_answer(tpa["text"], snap, s)
@@ -1053,7 +1056,7 @@ class AIManager:
             text = scrub_text(text, s["mask_ips"])[:9000]
             aid = self._remember(q, text, dict(s, provider="code"))
             return {"ok": True, "answer": text, "id": aid, "ms": 0, "source": "code+ai" if expl else "code", "postcheck": [], "ui_problems": [], "links": [],
-                    "suggestions": [], "rejected_suggestions": [], "note_saved": saved_note, "provider": "Swarm Hub", "model": "board test points",
+                    "suggestions": [], "rejected_suggestions": [], "note_saved": saved_note, "provider": "Swarm Hub", "model": "repair library" if "families" in tpa else "board test points",
                     "context_chars": 0, "compact": False}
         import nk_facts
         fwq = nk_facts.firmware_question(q, [d for d in snap.get("devices") or [] if isinstance(d, dict)], history)

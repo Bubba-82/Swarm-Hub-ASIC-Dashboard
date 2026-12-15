@@ -1,4 +1,10 @@
-# Swarm Hub v1.19.0 release notes
+# Swarm Hub v1.19.1 release notes
+
+- **Built-in Repair library.** Search a model, symptom or fault code for repair and troubleshooting steps without leaving Swarm Hub: 57 machine / PSU families in 17 brand groups (Antminer, Whatsminer, IceRiver, ElphaPex, Avalon, Innosilicon, Goldshell, Auradine and more), 130 fault codes / log lines, with links to 1027 Zeus Mining pages and 343 Revolve Labs resources. Everything is written in Swarm Hub's own words; the full documents stay on the publishers' sites. Open it from the Troubleshoot drawer, Details → Board test points (opens the machine's family) or the AI helper.
+- **S19-family temperature-sensor circuit** in the Repair library and Board test points (sensor type, how it is read, what to check), from public datasheets. Bitmain readings stay hidden and link-only.
+- Live update `SwarmHub-update-v1.19.1-for-1.18.0.zip` works from 1.18.0 or newer (Miner Hearth 1.18.x and Swarm Hub 1.19.0).
+
+## Included from v1.19.0
 
 - **New name: Swarm Hub** (was Miner Hearth). Title, header, footer, AI helper, docs, installers and download names all say Swarm Hub. New installs use `SwarmHub.exe`; a live update from 1.18.x keeps the existing exe file name.
   - **Settings move automatically:** on first start, if `userdata/swarm_hub.json` is missing, Swarm Hub copies `userdata/miner_hearth.json` to it. The old file is kept as a fallback. Backups made by Miner Hearth restore fine; new backups are named `swarm-hub-backup-*`.
@@ -18,9 +24,9 @@
 - Sample screenshots made with synthetic demo miners in `docs/screenshots/`.
 
 ## Downloads
-- Windows: `SwarmHub-Setup-v1.19.0.exe` (installer), `SwarmHub-v1.19.0-windows-portable.zip`, `SwarmHub-update-v1.19.0-for-1.18.0.zip` (Settings → Updates; needs 1.18.0 or newer).
-- Linux: `swarm-hub_1.19.0_amd64.deb` / `_arm64.deb`, `SwarmHub-v1.19.0-linux-<arch>.tar.gz`, `SwarmHub-v1.19.0-<arch>.AppImage`.
-- macOS: `SwarmHub-v1.19.0-macos-arm64.dmg` (Apple Silicon) and `SwarmHub-v1.19.0-macos-x86_64.dmg` (Intel). Unsigned: right-click → Open the first time.
+- Windows: `SwarmHub-Setup-v1.19.1.exe` (installer), `SwarmHub-v1.19.1-windows-portable.zip`, `SwarmHub-update-v1.19.1-for-1.18.0.zip` (Settings → Updates; needs 1.18.0 or newer).
+- Linux: `swarm-hub_1.19.1_amd64.deb` / `_arm64.deb`, `SwarmHub-v1.19.1-linux-<arch>.tar.gz`, `SwarmHub-v1.19.1-<arch>.AppImage`.
+- macOS: `SwarmHub-v1.19.1-macos-arm64.dmg` (Apple Silicon) and `SwarmHub-v1.19.1-macos-x86_64.dmg` (Intel). Unsigned: right-click → Open the first time.
 - Docker / Umbrel: see README.
 
 Questions or problems? Message **bubba_82** on Discord.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Swarm Hub v1.19.0 live update for every program from v1.18.0 on (Miner Hearth 1.18.0 ... 1.18.1.9).
+"""Build the Swarm Hub v1.19.1 live update for every program from v1.18.0 on (Miner Hearth 1.18.0 ... 1.18.1.9).
 
     python tools/build_v1190_update.py <out.zip> [--baseline <v1.18.0 source folder>] [--key my-update-key.txt]
 
@@ -30,10 +30,17 @@ def app_files() -> list[str]:
 
 
 APP_FILES = app_files()
-VERSION = "1.19.0"
+VERSION = "1.19.1"
 MIN_APP = "1.18.0"
-TITLE = "Swarm Hub v1.19.0 (was Miner Hearth): wallet balance tracker, minimal machine cards, Discord support"
-NOTES = """# Swarm Hub v1.19.0
+TITLE = "Swarm Hub v1.19.1: built-in Repair library (Zeus Mining + Revolve Labs), S19 temperature-sensor guide"
+NOTES = """# Swarm Hub v1.19.1
+
+- **Built-in Repair library:** search a model, symptom or fault code for repair and troubleshooting steps
+  (Antminer, Whatsminer, IceRiver, ElphaPex, Avalon, Innosilicon and more; 130 fault codes), in Swarm Hub's own words
+  with links to the Zeus Mining and Revolve Labs pages. Open it from Troubleshoot, Board test points or the AI helper.
+- **S19-family temperature-sensor circuit:** what the sensors are, how they are read and what to check.
+
+Also includes everything from v1.19.0:
 
 Miner Hearth is now **Swarm Hub**. Your settings, layout and machines carry over (userdata/miner_hearth.json is
 copied to userdata/swarm_hub.json on the first start; the old file is kept).
@@ -63,7 +70,7 @@ def assemble(folder: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="build_v1190_update")
+    ap = argparse.ArgumentParser(prog="build_v1191_update")
     ap.add_argument("out")
     ap.add_argument("--baseline", default="", help="source folder of v1.18.0 (checks the package is complete)")
     ap.add_argument("--key", default="")
@@ -73,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as td:
         src = assemble(Path(td) / "pkg")
         args = ["build", str(src), a.out, "--version", VERSION, "--min-app", MIN_APP, "--title", TITLE,
-                "--notes", "Swarm Hub v1.19.0: wallet balances, minimal cards, Discord support. Needs Quick restart."]
+                "--notes", "Swarm Hub v1.19.1: Repair library + v1.19.0 (new name, wallet balances, minimal cards). Needs Quick restart."]
         if a.baseline:
             args += ["--baseline", a.baseline]
         if a.key:
