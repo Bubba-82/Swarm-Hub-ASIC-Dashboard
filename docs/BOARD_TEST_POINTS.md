@@ -64,3 +64,20 @@ What the user sees: the test point, its mode, "the value is in Bitmain's guide (
 ## Guide fields
 
 Guides read logical fields (`hashrate_ratio`, `asic_over_limit`, `reject_pct`, `no_share_alert`, `node_behind_blocks`, ...), resolved in code from the machine's snapshot by `nk_testpoints.FIELDS`. A field the machine doesn't report gives **NO DATA**, never a guess. A test (`GuideTests`) checks that every field, UI place, fault id and test-point role a guide names exists.
+
+## Repair library (v1.19.1)
+
+`nk_repairkb.py` holds a second, wider data set: repair and troubleshooting knowledge per machine / PSU family (`FAMILIES`), fault codes (`FAULT_CODES`) and reference links (`SOURCES`). `nk_ui_repairkb.py` shows it (Repair library dialog); `GET /api/nk/repairkb` serves it read-only.
+
+- **Wording:** all summaries, steps and code meanings are Swarm Hub's own, written from the facts in public repair references (mainly Zeus Mining's free library). Nothing is copied verbatim and no images, diagrams or PDFs are bundled; each family links to the full documents.
+- **Values:** Antminer families carry structure and steps only (`bitmain: True`); a test makes sure they contain no voltage or resistance while `BITMAIN_VALUES` is off. Other families carry a few nominal values, each with `confidence: community` and a source id.
+- **Links:** the library's own sources are `https://www.zeusbtc.com/` or `https://blog.zeusmining.co/` URLs; the S19 sensor-circuit sources (`nk_s19sensor.SOURCES`) also use public datasheet, open-source and community hosts listed in `nk_repairkb.SENSOR_HOSTS`. `nk_repairkb.link_problems()` checks the references, and each URL was checked to load when the library was written.
+- **AI:** `nk_repairkb.answer_question` answers fault-code and family questions before the board guides (unless the question names one of your machines); `nk_testpoints.allowed_numbers` includes the library's values so the post-check accepts them.
+- To add a family: add an entry to `FAMILIES` (and its `SOURCES` / `FAULT_CODES`), keep the wording original, run the tests.
+
+### S19-family temperature sensors (v1.19.1)
+`nk_s19sensor.py` holds the confidence-labelled research (sensor ICs, bus path, supply, firmware behaviour, per-model layout, symptoms, workflow, conflicts, gaps). `nk_s19temp_tp.py` adds the matching test points to `nk_tpdata.DATA` (the hook at the end of `nk_tpdata.py` calls `apply()`; the generated part of that file is untouched, so re-add the hook if the file is regenerated).
+
+- **Values:** figures are public IC-datasheet figures (supply range, address range) or labelled community figures; the S19 Pro `TEMP` point keeps its hidden Bitmain reading (link-only). The structured supply value is the part's datasheet range, not a board pass/fail limit.
+- **Designators** (U5, U7, U8, U9 ...) are identifiers read from public pages (some host a copy of the repair guides), not measurements; they differ between board revisions and the XP / k Pro designators are not public.
+- **Unverified / conflicting** items are shown as such (sensor addresses, sensor part, whether the S19k Pro has a PIC, level shifting, whether sensor traffic passes through the ASICs).
