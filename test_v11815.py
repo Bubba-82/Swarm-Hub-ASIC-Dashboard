@@ -307,8 +307,8 @@ class ReleaseTests(unittest.TestCase):
     def test_update_builder_exists(self):
         import sys
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
-        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        import build_v1191_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.1", "1.18.0"))
         for f in ("nk_userstats.py", "miner_hearth.py", "nk_ui.py", "nk_ui11811.py"):
             self.assertIn(f, b.APP_FILES)
         for f in ("nk_update.py", "miner_dashboard.py"):
