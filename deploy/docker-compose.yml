@@ -2,11 +2,11 @@
 # (Debian, Ubuntu, Raspberry Pi OS, a NAS, a 5tratumOS host, ...).
 #   docker compose up -d          then open http://<this-computer>:8080
 # Either pull the published image (ghcr.io/miner-hearth/miner-hearth), or build it first with
-#   docker build -t ghcr.io/miner-hearth/miner-hearth:1.19.0 <folder with the Dockerfile>
+#   docker build -t ghcr.io/miner-hearth/miner-hearth:1.19.1 <folder with the Dockerfile>
 # (the program's source folder, or image-source/ in the Umbrel / 5tratumOS zips).
 services:
   miner-hearth:
-    image: ghcr.io/miner-hearth/miner-hearth:1.19.0
+    image: ghcr.io/miner-hearth/miner-hearth:1.19.1
     container_name: miner-hearth
     user: "1000:1000"
     init: true

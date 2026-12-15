@@ -1,4 +1,4 @@
-# Swarm Hub (v1.19.0)
+# Swarm Hub (v1.19.1)
 
 **Swarm Hub** (formerly **Miner Hearth**) keeps your home miners tuned, watched and honest about the odds. It auto-tunes **AxeOS** miners (Bitaxe-class, NerdQAxe / NerdOCTAxe) up to **850 MHz** by default (by hand up to 1000 MHz / 1300 mV, with warnings; NerdOCTAxe capped at **800 MHz** normal max unless overclock opt-in is enabled)), monitors **Antminer S19** over CGMiner (TCP 4028) with optional **Braiins OS+** power-target management, and shows everything in one dashboard window.
 
@@ -18,6 +18,11 @@ All screenshots use made-up demo machines (Gamma-01, Gamma-02, S19-Pro-01 on doc
 
 ![Edit layout: show, hide, reorder, resize and collapse panels](docs/screenshots/03-edit-layout.png)
 
+## What's new in v1.19.1
+
+- **Built-in Repair library:** search a model, symptom or fault code for repair and troubleshooting steps (57 families, 130 fault codes), written in Swarm Hub's own words with links to the Zeus Mining and Revolve Labs pages. Open it from Troubleshoot, Board test points or the AI helper.
+- **S19-family temperature-sensor circuit** guide in the Repair library and Board test points.
+
 ## What's new in v1.19.0
 
 - **New name: Swarm Hub** (was Miner Hearth). Settings move automatically (see *Upgrading* below).
@@ -31,10 +36,10 @@ All screenshots use made-up demo machines (Gamma-01, Gamma-02, S19-Pro-01 on doc
 
 | System | Download | How |
 | --- | --- | --- |
-| **Windows 10/11** | `SwarmHub-Setup-v1.19.0.exe` or `SwarmHub-v1.19.0-windows-portable.zip` | Run the installer, or unzip anywhere and start `SwarmHub.exe`. Already on 1.18.x? Settings → Live Updates → `SwarmHub-update-v1.19.0-for-1.18.0.zip`. |
-| **Debian / Ubuntu / Raspberry Pi OS (64-bit)** | `swarm-hub_1.19.0_amd64.deb` / `_arm64.deb` | `sudo apt install ./swarm-hub_1.19.0_amd64.deb`, then start **Swarm Hub** from the menu or run `swarm-hub`. Optional: `systemctl --user enable --now swarm-hub`. |
-| **Other Linux** | `SwarmHub-v1.19.0-<arch>.AppImage` or `SwarmHub-v1.19.0-linux-<arch>.tar.gz` | `chmod +x SwarmHub-*.AppImage` and run it, or unpack the tar.gz and run `swarm-hub/swarm-hub`. |
-| **macOS 12+ (Apple Silicon / Intel)** | `SwarmHub-v1.19.0-macos-arm64.dmg` / `-x86_64.dmg` | Open the dmg, drag **Swarm Hub** to Applications. The app is not signed: the first time, right-click → **Open**. |
+| **Windows 10/11** | `SwarmHub-Setup-v1.19.1.exe` or `SwarmHub-v1.19.1-windows-portable.zip` | Run the installer, or unzip anywhere and start `SwarmHub.exe`. Already on 1.18.x? Settings → Live Updates → `SwarmHub-update-v1.19.1-for-1.18.0.zip`. |
+| **Debian / Ubuntu / Raspberry Pi OS (64-bit)** | `swarm-hub_1.19.1_amd64.deb` / `_arm64.deb` | `sudo apt install ./swarm-hub_1.19.1_amd64.deb`, then start **Swarm Hub** from the menu or run `swarm-hub`. Optional: `systemctl --user enable --now swarm-hub`. |
+| **Other Linux** | `SwarmHub-v1.19.1-<arch>.AppImage` or `SwarmHub-v1.19.1-linux-<arch>.tar.gz` | `chmod +x SwarmHub-*.AppImage` and run it, or unpack the tar.gz and run `swarm-hub/swarm-hub`. |
+| **macOS 12+ (Apple Silicon / Intel)** | `SwarmHub-v1.19.1-macos-arm64.dmg` / `-x86_64.dmg` | Open the dmg, drag **Swarm Hub** to Applications. The app is not signed: the first time, right-click → **Open**. |
 | **Docker / Umbrel / 5tratumOS** | `deploy/docker-compose.yml`, [umbrel/](umbrel/README.md), [5tratumos/](5tratumos/README.md) | `docker compose -f deploy/docker-compose.yml up -d`, then open `http://<server>:8080`. |
 | **From source (any OS)** | this repository | Python 3.10+, no pip packages: `python3 miner_dashboard.py --headless` (or `python3 autotune.py --dashboard`). |
 
@@ -76,6 +81,7 @@ On Linux and macOS the dashboard opens in your browser; data lives in `~/.local/
 | **Live updates (v1.16)** | Off by default. Point Swarm Hub at an update package you trust (a .zip file or an https:// URL you enter); it checks the SHA-256 manifest (and an Ed25519 signature against keys you trust, if you add any) before anything is applied. Coin data, miner plugins and dashboard files reload at once; program files use **Quick restart** (state saved, tuner paused safely, resumed). **Roll back** / **Remove all** at any time. No update server; nothing is downloaded on its own. Packages are made with `tools/make_update.py`. |
 | **Saved pools (v1.16.2)** | A library of stratum pools (name, `stratum+tcp://` / `stratum+ssl://` address and port, username with an optional `{worker}` placeholder, password (default `x`, masked, kept on this PC), optional coin auto-detected from the host) in `userdata\saved_pools.json`, so updates and restarts keep it; it ships empty. Add / edit / delete / reorder in **Settings → Saved Pools**, or **Save this pool** from a machine's primary or fallback pool (and each row of an Antminer / Braiins pool list). In a machine's pool editor, pick saved pools for the primary (and fallback, where the firmware allows it) and optionally use the machine's name as the worker. Export / import as JSON. |
 | **Node monitoring (v1.17)** | Off by default (**Settings → Node Monitoring**). Watches your own **Bitcoin Core / Knots** node over RPC (sync %, height vs. headers and the network, peers, mempool, size on disk; alerts when it is down, falls behind or has no peers), other coins' nodes with the same RPC (eCash, CHTA, BCH, DigiByte, ...), **LND** / **Core Lightning** (synced to chain, active / inactive / pending channels, peers), **Fulcrum / Electrs** (tip compared with your node or the network), and this computer's **CPU, temperature, memory and disk** (low-disk and temperature alerts). RPC passwords, cookie paths, macaroons and runes stay in `userdata\nodes.json` on the Swarm Hub computer and never reach a browser; nodes can only be added or changed on that computer. Alerts use the usual sounds / notifications / webhooks ("Node alerts"). On Umbrel the Bitcoin and Electrs apps are picked up automatically. |
+| **Repair library (v1.19.1)** | Built-in repair & troubleshooting guide (57 families, 17 brand groups, 130 fault codes / log lines, 1027 linked Zeus Mining pages and 343 Revolve Labs resources) for Antminer, Whatsminer, IceRiver, ElphaPex, Avalon, Innosilicon and Lucky Miner boards and PSUs: architecture, fault-isolation workflows, symptoms, a fault-code lookup and links to Zeus Mining's and Revolve Labs' full manuals. S19-family temperature-sensor circuit (sensor parts, addresses, bus path, per-model layout, diagnosis, with confidence labels). Swarm Hub's own wording; Antminer values link-only. See [docs/BOARD_TEST_POINTS.md](docs/BOARD_TEST_POINTS.md). |
 | **Troubleshoot & board test points (v1.18.1.9)** | **Troubleshoot** button on every card: guided steps built from the machine's live readings (steps that don't apply are skipped), with the board's test points (powered / unpowered, expected value, tolerance, what an abnormal reading means, confidence, source). **Details → Board test points** shows the tables per device type. Nothing is invented: no published value says "no verified value"; community values are labelled; where sources disagree both are shown. Bitmain guides are link-only (page and link, no copied figures). The AI helper answers these from the table and only explains. See [docs/BOARD_TEST_POINTS.md](docs/BOARD_TEST_POINTS.md). |
 | **Details panel (v1.10)** | **Details** button on every card: every component reading the machine exposes (chip/ASIC, VR, board, PSU, ambient temps; input/core voltages, current, power; each fan's RPM/%; per-chain chip counts and chip status; frequency, firmware, uptime, reset reason, Wi-Fi RSSI) plus an **All fields** tab listing every other numeric/text field under its API name, with a filter. Read-only, °C/°F and themes respected. |
 
@@ -90,12 +96,12 @@ On Linux and macOS the dashboard opens in your browser; data lives in `~/.local/
 
 Publishers: `python tools/make_update.py genkey my-update-key.txt` (prints the public key to share; keep the key file private), then `python tools/make_update.py build <folder> update.zip --version 1.17.1 --min-app 1.17.0 --key my-update-key.txt`. The folder may contain `app/*.py`, `app/nk_adapters/*.py`, `plugins/*.py`, `coins.json`, `ui/*` and `NOTES.md`. Share only the public key.
 
-## Upgrading from Miner Hearth to Swarm Hub (v1.19.0)
+## Upgrading from Miner Hearth to Swarm Hub (v1.19.0 and later)
 
-v1.19.0 is the same app under a new name. Your machines, settings, wallet, saved pools, history and logs come with you:
+Since v1.19.0 it is the same app under a new name. Your machines, settings, wallet, saved pools, history and logs come with you:
 
-- **Installer:** run `SwarmHub-Setup-v1.19.0.exe`. It upgrades a Miner Hearth install in place, removes the old `MinerHearth.exe` and its shortcuts and moves the sign-in entry.
-- **Live update from 1.18.0 or newer:** apply `SwarmHub-update-v1.19.0-for-1.18.0.zip` in Settings → Live Updates. The program file keeps its old file name; everything inside says Swarm Hub.
+- **Installer:** run `SwarmHub-Setup-v1.19.1.exe`. It upgrades a Miner Hearth install in place, removes the old `MinerHearth.exe` and its shortcuts and moves the sign-in entry.
+- **Live update from 1.18.0 or newer:** apply `SwarmHub-update-v1.19.1-for-1.18.0.zip` in Settings → Live Updates. The program file keeps its old file name; everything inside says Swarm Hub.
 - **Settings:** on the first start, if `userdata/swarm_hub.json` is missing, Swarm Hub copies `userdata/miner_hearth.json` to it (the old file is kept). Miner Hearth backups restore normally.
 - Coming from an even older name? Those folders are still found and copied once; details in [docs/MIGRATION.md](docs/MIGRATION.md).
 
