@@ -1,8 +1,8 @@
 # Swarm Hub (v1.19.1)
 
-**Swarm Hub** (formerly **Miner Hearth**) keeps your home miners tuned, watched and honest about the odds. It auto-tunes **AxeOS** miners (Bitaxe-class, NerdQAxe / NerdOCTAxe) up to **850 MHz** by default (by hand up to 1000 MHz / 1300 mV, with warnings; NerdOCTAxe capped at **800 MHz** normal max unless overclock opt-in is enabled)), monitors **Antminer S19** over CGMiner (TCP 4028) with optional **Braiins OS+** power-target management, and shows everything in one dashboard window.
+**Swarm Hub** (formerly **Miner Hearth**) keeps your home miners tuned, watched and honest about the odds. It auto-tunes **AxeOS** miners (Bitaxe-class, NerdQAxe / NerdOCTAxe) up to **850 MHz** by default (by hand up to 1000 MHz / 1300 mV, with warnings; NerdOCTAxe capped at **800 MHz** normal max unless overclock opt-in is enabled).
 
-Donate BTC: `bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf` (also in the app header with a **Copy** button).
+Donate BTC: bc1q3m8usp6mffv4txhwcltq9lu9jltx02eyukgrvf.
 
 It is pure Python 3 standard library (no pip packages) and ships as a single Windows program, **`SwarmHub.exe`** (installer or portable zip), plus a headless web edition for Linux, Docker, Umbrel and 5tratumOS (see below). Nothing is preset for anyone's machines: `config.json` ships with `"devices": []`, and everything you add lives in `userdata\`, so the folder is safe to share (just don't share `userdata\`).
 
