@@ -418,7 +418,7 @@ class UiTests(unittest.TestCase):
         spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         for s in ('"nk_poolstats"', '"nk_ui118"', '"test_v118"'):
             self.assertIn(s, spec)
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
         self.assertIn("## v1.18.0", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_no_subprocess_outside_nk_proc(self):

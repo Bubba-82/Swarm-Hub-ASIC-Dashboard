@@ -317,8 +317,8 @@ class LiveUpdateTests(unittest.TestCase):
 
     def test_v1181_package_builder(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import build_v1190_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
-        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.0", "1.18.0"))
+        import build_v1191_update as b  # v1.19.0 repo cleanup: the older per-release builders were removed
+        self.assertEqual((b.VERSION, b.MIN_APP), ("1.19.1", "1.18.0"))
         for f in ("autotune.py", "miner_hearth.py", "dashboard.py"):
             self.assertIn(f, b.APP_FILES)
         for f in ("nk_update.py", "miner_dashboard.py"):
@@ -337,7 +337,7 @@ class LiveUpdateTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_version_and_notes(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.0")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.19.1")
         self.assertIn("## v1.18.1", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         spec = (ROOT / "packaging" / "SwarmHub.spec").read_text(encoding="utf-8")
         self.assertIn('"test_v1181"', spec)
